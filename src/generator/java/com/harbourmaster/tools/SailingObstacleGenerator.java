@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.GZIPOutputStream;
 import net.runelite.cache.ConfigType;
@@ -21,6 +22,9 @@ import net.runelite.cache.fs.Store;
 import net.runelite.cache.region.Location;
 
 final class SailingObstacleGenerator {
+    private static final Set<Integer> GWENITH_PORTALS =
+            Set.of(58937, 58938, 58942, 58946, 58947, 58952, 58957, 58962, 58964, 58969, 58971, 58976);
+
     private SailingObstacleGenerator() {}
 
     static Map<Integer, BitSet> generate(Store store) throws IOException {
@@ -49,10 +53,12 @@ final class SailingObstacleGenerator {
                 }
                 ObjectDefinition definition = definitions.get(location.getId());
                 int type = location.getType();
-                if (definition.getInteractType() == 0
-                        || definition.isHollow()
-                        || (type >= 4 && type <= 8)
-                        || (type == 22 && definition.getInteractType() != 1)) {
+                boolean portal = GWENITH_PORTALS.contains(location.getId());
+                if (!portal
+                        && (definition.getInteractType() == 0
+                                || definition.isHollow()
+                                || (type >= 4 && type <= 8)
+                                || (type == 22 && definition.getInteractType() != 1))) {
                     continue;
                 }
                 int x = regionX * 64 + location.getPosition().getX();
@@ -71,8 +77,9 @@ final class SailingObstacleGenerator {
                 }
                 int width = rotation % 2 == 0 ? definition.getSizeX() : definition.getSizeY();
                 int height = rotation % 2 == 0 ? definition.getSizeY() : definition.getSizeX();
-                for (int horizontal = 0; horizontal < width; horizontal++) {
-                    for (int vertical = 0; vertical < height; vertical++) {
+                int clearance = portal ? 1 : 0;
+                for (int horizontal = -clearance; horizontal < width + clearance; horizontal++) {
+                    for (int vertical = -clearance; vertical < height + clearance; vertical++) {
                         block(regions, x + horizontal, y + vertical);
                     }
                 }

@@ -377,11 +377,17 @@ public final class PortGraph {
         if (prepared.isPresent()) {
             return prepared;
         }
+        WorldPoint portalDeparture = SailingShortcut.GWENITH.stream()
+                .filter(shortcut -> onSegment(position, shortcut.exit, shortcut.departure(boatSize)))
+                .map(shortcut -> shortcut.departure(boatSize))
+                .findFirst()
+                .orElse(null);
         Optional<RouteLeg> departure = portalSegments.entrySet().stream()
                 .filter(entry -> entry.getKey().get(1).equals(destination.navigationLocation))
-                .map(Map.Entry::getValue)
-                .filter(Optional::isPresent)
-                .map(route -> nearbyRemainingRoute(route.get(), position))
+                .flatMap(entry -> entry.getValue().stream())
+                .map(route -> route.points.get(0).equals(portalDeparture)
+                        ? Optional.of(route)
+                        : nearbyRemainingRoute(route, position))
                 .filter(Optional::isPresent)
                 .map(Optional::get)
                 .min(java.util.Comparator.comparingDouble(route -> route.distance));

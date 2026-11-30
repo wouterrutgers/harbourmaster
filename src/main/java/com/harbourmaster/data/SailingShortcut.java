@@ -27,11 +27,11 @@ public final class SailingShortcut {
     }
 
     public WorldPoint approach(BoatSize boatSize) {
-        return offset(entrance, entryHeading, -(boatSize.length / 2 + 3));
+        return offset(entrance, entryHeading, -(boatSize.length / 2 + 4));
     }
 
     public WorldPoint departure(BoatSize boatSize) {
-        return offset(exit, exitHeading, boatSize.length / 2 + 3);
+        return offset(exit, exitHeading, boatSize.length / 2 + 4);
     }
 
     private static WorldPoint offset(WorldPoint point, int heading, int tiles) {
