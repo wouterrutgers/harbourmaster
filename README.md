@@ -23,6 +23,8 @@ RuneLite cannot read an unopened noticeboard's random offers. The plugin starts 
 
 For example, if you open the Lunar Isle board and later open Deepfin Point's board during the same offer cycle, Harbourmaster remembers both sets of offers. It considers them together when updating the plan and can send you back to Lunar Isle for a useful pickup. You do not need to reopen Lunar Isle's board just to keep those offers in memory.
 
+To leave a courier offer out of the plan, open its context menu and choose **Ignore offer**. Harbourmaster recalculates using your accepted tasks and the remaining offers. Choose **Restore offer** to include it again. Ignored offers become eligible again at the next offer reset.
+
 The route status shows estimated travel time. Actual XP per hour also depends on wind, boosts, walking and cargo handling.
 
 ### Offer resets and memory

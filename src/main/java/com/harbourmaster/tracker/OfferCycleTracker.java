@@ -6,12 +6,16 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class OfferCycleTracker {
     private static final int TASKS_PER_OFFER_CYCLE = 8;
     private final Map<Port, List<CourierTask>> offersByPort = new EnumMap<>(Port.class);
+    private final Set<Integer> ignoredOfferIds = new HashSet<>();
     private int previousCompletedTasks = -1;
     private long resetDay = Long.MIN_VALUE;
 
@@ -27,7 +31,7 @@ public final class OfferCycleTracker {
         if (completedTasks / TASKS_PER_OFFER_CYCLE != previousCompletedTasks / TASKS_PER_OFFER_CYCLE
                 || completedTasks < previousCompletedTasks
                 || resetDay != currentResetDay) {
-            offersByPort.clear();
+            clear();
         }
         previousCompletedTasks = completedTasks;
         resetDay = currentResetDay;
@@ -37,7 +41,25 @@ public final class OfferCycleTracker {
     }
 
     public Map<Port, List<CourierTask>> offers() {
-        return Map.copyOf(offersByPort);
+        if (ignoredOfferIds.isEmpty()) {
+            return Map.copyOf(offersByPort);
+        }
+        Map<Port, List<CourierTask>> eligibleOffers = new EnumMap<>(Port.class);
+        offersByPort.forEach((port, offers) -> eligibleOffers.put(
+                port, offers.stream().filter(offer -> !isIgnored(offer)).collect(Collectors.toUnmodifiableList())));
+        return Map.copyOf(eligibleOffers);
+    }
+
+    public boolean isIgnored(CourierTask offer) {
+        return ignoredOfferIds.contains(offer.id);
+    }
+
+    public void setIgnored(CourierTask offer, boolean ignored) {
+        if (ignored) {
+            ignoredOfferIds.add(offer.id);
+        } else {
+            ignoredOfferIds.remove(offer.id);
+        }
     }
 
     public boolean hasObservedOffers(Port port) {
@@ -50,6 +72,7 @@ public final class OfferCycleTracker {
 
     public void clear() {
         offersByPort.clear();
+        ignoredOfferIds.clear();
         previousCompletedTasks = -1;
         resetDay = Long.MIN_VALUE;
     }

@@ -49,6 +49,8 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.IndexDataBase;
+import net.runelite.api.MenuAction;
+import net.runelite.api.MenuEntry;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameObjectDespawned;
@@ -57,6 +59,7 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.GroundObjectDespawned;
 import net.runelite.api.events.GroundObjectSpawned;
+import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.WorldViewUnloaded;
 import net.runelite.api.gameval.InterfaceID;
@@ -198,6 +201,35 @@ public class HarbourmasterPlugin extends Plugin {
     public void onGameTick(GameTick event) {
         if (running) {
             refresh();
+        }
+    }
+
+    @Subscribe
+    public void onMenuOpened(MenuOpened event) {
+        if (!noticeboard.isOpen() || !config.enableOptimizer() || !config.rankOffers()) {
+            return;
+        }
+        MenuEntry[] entries = event.getMenuEntries();
+        for (int index = entries.length - 1; index >= 0; index--) {
+            Widget widget = entries[index].getWidget();
+            Integer row = widget == null ? null : NoticeboardTracker.databaseRow(widget.getOnOpListener());
+            if (row == null || noticeboard.getWidgets().get(row) != widget) {
+                continue;
+            }
+            CourierTask offer = catalog.byRow(row);
+            boolean ignored = offerCycles.isIgnored(offer);
+            client.getMenu()
+                    .createMenuEntry(index)
+                    .setOption(ignored ? "Restore offer" : "Ignore offer")
+                    .setTarget(offer.name)
+                    .setType(MenuAction.RUNELITE)
+                    .onClick(entry -> {
+                        offerCycles.setIgnored(offer, !ignored);
+                        clearPlan();
+                        previousInputs = null;
+                        refresh();
+                    });
+            return;
         }
     }
 
