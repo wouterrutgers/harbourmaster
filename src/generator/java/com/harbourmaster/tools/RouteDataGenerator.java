@@ -6,6 +6,7 @@ import com.google.gson.annotations.SerializedName;
 import com.harbourmaster.data.BoatSize;
 import com.harbourmaster.data.SailingObstacles;
 import com.harbourmaster.data.SailingPathfinder;
+import com.harbourmaster.data.SailingRouteCache;
 import com.harbourmaster.data.SailingShortcut;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteLeg;
@@ -184,9 +185,11 @@ public final class RouteDataGenerator {
 
     private static RouteFile generate(
             IndexDataBase terrain, SailingObstacles obstacles, BoatSize boatSize, long cacheId) {
-        SailingPathfinder pathfinder = new SailingPathfinder(terrain, 1, obstacles);
+        SailingPathfinder pathfinder =
+                new SailingPathfinder(terrain, 1.03, obstacles).withSpeed(SailingRouteCache.GENERATION_SPEED);
         List<RouteEntry> routes = new ArrayList<>();
-        for (int toIndex = 1; toIndex < Port.values().length; toIndex++) {
+        List<PortalEntry> portals = new ArrayList<>();
+        for (int toIndex = 0; toIndex < Port.values().length; toIndex++) {
             Port to = Port.values()[toIndex];
             pathfinder.prepareDestination(to.navigationLocation, boatSize);
             for (int fromIndex = 0; fromIndex < toIndex; fromIndex++) {
@@ -196,8 +199,6 @@ public final class RouteDataGenerator {
                 }
                 RouteLeg route = pathfinder
                         .route(from.navigationLocation, to.navigationLocation, boatSize)
-                        .map(result -> pathfinder.refineRoute(result, boatSize))
-                        .map(result -> new RouteLeg(from, to, result.distance, result.points))
                         .orElse(null);
                 routes.add(new RouteEntry(from, to, route));
                 System.out.printf(
@@ -207,20 +208,29 @@ public final class RouteDataGenerator {
                         to.name,
                         route == null ? "unreachable" : String.format("%.2f tiles", route.distance));
             }
+            for (SailingShortcut shortcut : SailingShortcut.GWENITH) {
+                WorldPoint exit = shortcut.departure(boatSize);
+                RouteLeg route = pathfinder
+                        .route(exit, to.navigationLocation, boatSize, shortcut.exitHeading, -1)
+                        .orElse(null);
+                portals.add(new PortalEntry(exit, to.navigationLocation, shortcut.exitHeading, -1, route));
+                System.out.printf("%s: %s to %s, %s%n", boatSize, shortcut.name, to.name, route != null);
+            }
         }
         routes.sort(Comparator.comparingInt(
                         (RouteEntry route) -> Port.valueOf(route.from).ordinal())
                 .thenComparingInt(route -> Port.valueOf(route.to).ordinal()));
         RouteFile file = new RouteFile();
-        file.formatVersion = 2;
+        file.formatVersion = 3;
         file.cacheId = cacheId;
         file.boatSize = boatSize.name();
         file.routes = routes;
-        file.portalRoutes = generatePortals(pathfinder, boatSize);
+        file.portalRoutes = generateApproaches(pathfinder, boatSize);
+        file.portalRoutes.addAll(portals);
         return file;
     }
 
-    private static List<PortalEntry> generatePortals(SailingPathfinder pathfinder, BoatSize boatSize) {
+    private static List<PortalEntry> generateApproaches(SailingPathfinder pathfinder, BoatSize boatSize) {
         List<PortalEntry> routes = new ArrayList<>();
         for (SailingShortcut shortcut : SailingShortcut.GWENITH) {
             WorldPoint entrance = shortcut.approach(boatSize);
@@ -231,17 +241,6 @@ public final class RouteDataGenerator {
                         .orElse(null);
                 routes.add(new PortalEntry(port.navigationLocation, entrance, -1, shortcut.entryHeading, route));
                 System.out.printf("%s: %s to %s, %s%n", boatSize, port.name, shortcut.name, route != null);
-            }
-        }
-        for (Port port : Port.values()) {
-            pathfinder.prepareDestination(port.navigationLocation, boatSize);
-            for (SailingShortcut shortcut : SailingShortcut.GWENITH) {
-                WorldPoint exit = shortcut.departure(boatSize);
-                RouteLeg route = pathfinder
-                        .route(exit, port.navigationLocation, boatSize, shortcut.exitHeading, -1)
-                        .orElse(null);
-                routes.add(new PortalEntry(exit, port.navigationLocation, shortcut.exitHeading, -1, route));
-                System.out.printf("%s: %s to %s, %s%n", boatSize, shortcut.name, port.name, route != null);
             }
         }
         return routes;
@@ -327,6 +326,7 @@ public final class RouteDataGenerator {
         private final int departure;
         private final int arrival;
         private final Double distance;
+        private final Integer ticks;
         private final int[][] points;
 
         private PortalEntry(WorldPoint from, WorldPoint to, int departure, int arrival, RouteLeg route) {
@@ -335,6 +335,7 @@ public final class RouteDataGenerator {
             this.departure = departure;
             this.arrival = arrival;
             distance = route == null ? null : route.distance;
+            ticks = route == null ? null : (int) route.travelTicks();
             points = route == null
                     ? new int[0][]
                     : route.points.stream()
@@ -347,6 +348,7 @@ public final class RouteDataGenerator {
         private String from;
         private String to;
         private Double distance;
+        private Integer ticks;
         private int[][] points;
 
         private RouteEntry(Port from, Port to, RouteLeg route) {
@@ -357,6 +359,7 @@ public final class RouteDataGenerator {
                 return;
             }
             distance = route.distance;
+            ticks = (int) route.travelTicks();
             points = new int[route.points.size()][2];
             for (int index = 0; index < route.points.size(); index++) {
                 WorldPoint point = route.points.get(index);

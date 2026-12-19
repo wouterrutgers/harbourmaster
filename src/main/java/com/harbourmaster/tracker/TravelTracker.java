@@ -3,6 +3,7 @@ package com.harbourmaster.tracker;
 import com.harbourmaster.HarbourmasterConfig;
 import com.harbourmaster.data.BoatSize;
 import com.harbourmaster.data.CharterRoutes;
+import com.harbourmaster.data.SailingMoves;
 import com.harbourmaster.model.ActiveTask;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.TravelContext;
@@ -45,6 +46,15 @@ public final class TravelTracker {
         VarbitID.SAILING_BOAT_4_KEEL,
         VarbitID.SAILING_BOAT_5_KEEL
     };
+    private static final int[] HULL = {
+        VarbitID.SAILING_BOAT_1_HULL,
+        VarbitID.SAILING_BOAT_2_HULL,
+        VarbitID.SAILING_BOAT_3_HULL,
+        VarbitID.SAILING_BOAT_4_HULL,
+        VarbitID.SAILING_BOAT_5_HULL
+    };
+    // Base tiles per tick for wooden, oak, teak, mahogany, camphor, ironwood and rosewood hulls.
+    private static final double[] HULL_SPEEDS = {1.5, 1.5, 2, 2, 2.5, 2.5, 3};
     private static final int[] TYPE = {
         VarbitID.SAILING_BOAT_1_TYPE,
         VarbitID.SAILING_BOAT_2_TYPE,
@@ -81,8 +91,21 @@ public final class TravelTracker {
         courierBoat = 0;
     }
 
+    private static int routeBoat(Client client, TravelContext travel) {
+        return travel == null ? client.getVarbitValue(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED) : travel.boat;
+    }
+
+    public double speed(Client client, TravelContext travel) {
+        int boat = routeBoat(client, travel);
+        if (boat < 1 || boat > HULL.length || client.getVarbitValue(OWNED[boat - 1]) == 0) {
+            return SailingMoves.DEFAULT_SPEED;
+        }
+        int hull = client.getVarbitValue(HULL[boat - 1]);
+        return hull >= 0 && hull < HULL_SPEEDS.length ? HULL_SPEEDS[hull] : SailingMoves.DEFAULT_SPEED;
+    }
+
     public boolean shortcutsAvailable(Client client, TravelContext travel) {
-        int boat = travel == null ? client.getVarbitValue(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED) : travel.boat;
+        int boat = routeBoat(client, travel);
         int trial = client.getVarbitValue(VarbitID.SAILING_BT_IN_TRIAL);
         // Adamant is keel option 4. Access to these waters requires it, not an active trial.
         return boat >= 1
@@ -93,7 +116,7 @@ public final class TravelTracker {
     }
 
     public int damageReduction(Client client, TravelContext travel, BoatSize boatSize) {
-        int boat = travel == null ? client.getVarbitValue(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED) : travel.boat;
+        int boat = routeBoat(client, travel);
         if (boatSize == BoatSize.RAFT || boat < 1 || boat > 5) {
             return 0;
         }

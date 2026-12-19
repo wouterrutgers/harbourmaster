@@ -13,6 +13,10 @@ public final class RouteLeg {
     private final double travelTicks;
 
     public RouteLeg(Port from, Port to, double distance, List<WorldPoint> points) {
+        this(from, to, distance, points, distance / 4);
+    }
+
+    public RouteLeg(Port from, Port to, double distance, List<WorldPoint> points, double sailingTicks) {
         this(
                 from,
                 to,
@@ -21,7 +25,7 @@ public final class RouteLeg {
                 List.of(new TravelStep(
                         TravelStep.Kind.SAIL,
                         to == null ? "Sail" : "Sail to " + to.name,
-                        distance / 4 + (from == to ? 0 : 2),
+                        sailingTicks + (from == to ? 0 : 2),
                         points)));
     }
 

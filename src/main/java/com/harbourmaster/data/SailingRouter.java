@@ -8,6 +8,10 @@ import net.runelite.api.coords.WorldPoint;
 public interface SailingRouter {
     Optional<RouteLeg> route(WorldPoint from, WorldPoint to, BoatSize boatSize);
 
+    default SailingRouter withSpeed(double speed) {
+        return this;
+    }
+
     default SailingRouter avoidingDanger(SailingDangers dangers, int damageReduction) {
         throw new UnsupportedOperationException("This router does not support danger avoidance");
     }

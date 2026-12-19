@@ -328,6 +328,28 @@ public class HarbourmasterPluginTest {
     }
 
     @Test
+    public void upgradingTheHullRetimesTheCurrentDeliveryWithoutChangingBoats()
+            throws ReflectiveOperationException, InterruptedException {
+        SailingRouteCache.load(BoatSize.SLOOP, RuneLiteAPI.GSON)
+                .applyTo((PortGraph) field(plugin, "portGraph").get(plugin));
+        dock();
+        varbits.put(TaskVarbits.IDS[0], task.id);
+        varbits.put(TaskVarbits.TAKEN[0], task.quantity);
+        varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_TYPE, BoatSize.SLOOP.ordinal());
+        varbits.put(VarbitID.SAILING_BOAT_1_HULL, 0);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        double woodenTicks = plugin.getSnapshot().currentLeg.travelTicks();
+
+        varbits.put(VarbitID.SAILING_BOAT_1_HULL, 6);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        assertTrue(plugin.getSnapshot().currentLeg.travelTicks() < woodenTicks);
+    }
+
+    @Test
     public void arrivingAboardKeepsDeliveryGuidanceWhenTheSavedBoatDockIsStale()
             throws ReflectiveOperationException, InterruptedException {
         useTeleports = true;

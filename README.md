@@ -19,13 +19,13 @@ Rewards are normally paid when you finish unloading. If a completed task still o
 
 Harbourmaster compares combinations of offers from the boards you have opened, together with your accepted tasks, to find an efficient courier plan. Several tasks sharing a route can be better than one offer with a higher individual XP reward. Recommendations use estimated travel and cargo handling time to compare courier XP per hour.
 
-RuneLite cannot read an unopened noticeboard's random offers. The plugin starts with the information available and updates its plan as you open more boards, accept tasks and complete deliveries. It cannot know the best possible route across every port without seeing those boards first.
+Before you open a board, Harbourmaster assumes that deliveries from Prifddinas, Port Roberts and Port Tyras to Lunar Isle and from Aldarin to Prifddinas are available if you meet the requirements. Once you open the board, Harbourmaster uses its actual offers for the rest of the offer cycle.
 
 For example, if you open the Lunar Isle board and later open Deepfin Point's board during the same offer cycle, Harbourmaster remembers both sets of offers. It considers them together when updating the plan and can send you back to Lunar Isle for a useful pickup. You do not need to reopen Lunar Isle's board just to keep those offers in memory.
 
 To leave a courier offer out of the plan, open its context menu and choose **Ignore offer**. Harbourmaster recalculates using your accepted tasks and the remaining offers. Choose **Restore offer** to include it again. Ignored offers become eligible again at the next offer reset.
 
-The route status shows estimated travel time. Actual XP per hour also depends on wind, boosts, walking and cargo handling.
+Harbourmaster uses your hull’s base speed to estimate travel time. It checks the full boat through turns. Actual XP per hour also depends on wind, boosts, walking and cargo handling.
 
 ### Offer resets and memory
 

@@ -2,13 +2,17 @@ package com.harbourmaster.data;
 
 import com.harbourmaster.model.CourierTask;
 import com.harbourmaster.model.Port;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
+import net.runelite.api.Quest;
 import net.runelite.api.gameval.DBTableID;
 
 @Singleton
@@ -18,6 +22,13 @@ public final class PortTaskCatalog {
             DBTableID.PortTask.Row.PORT_TASK_PRYING_TIMES,
             DBTableID.PortTask.Row.PORT_TASK_BLANK,
             DBTableID.PortTask.Row.PORT_TASK_LOCKED);
+    private static final Map<Integer, List<Quest>> GUARANTEED_OFFER_QUESTS = Map.of(
+            DBTableID.PortTask.Row.PORT_TASK_ALDARIN_COURIER_11,
+                    List.of(Quest.CHILDREN_OF_THE_SUN, Quest.SONG_OF_THE_ELVES),
+            DBTableID.PortTask.Row.PORT_TASK_PRIFDDINAS_COURIER_15,
+                    List.of(Quest.SONG_OF_THE_ELVES, Quest.LUNAR_DIPLOMACY),
+            DBTableID.PortTask.Row.PORT_TASK_PORT_ROBERTS_COURIER_11, List.of(Quest.LUNAR_DIPLOMACY),
+            DBTableID.PortTask.Row.PORT_TASK_PORT_TYRAS_COURIER_16, List.of(Quest.REGICIDE, Quest.LUNAR_DIPLOMACY));
     private final TaskRewards rewards = new TaskRewards();
     private Map<Integer, CourierTask> byId = Map.of();
     private Map<Integer, CourierTask> byRow = Map.of();
@@ -85,6 +96,22 @@ public final class PortTaskCatalog {
 
     public CourierTask byRow(int row) {
         return byRow.get(row);
+    }
+
+    public Map<Port, List<CourierTask>> withGuaranteedOffers(
+            Map<Port, List<CourierTask>> observed, int sailingLevel, Predicate<Quest> completed) {
+        Map<Port, List<CourierTask>> offers = new EnumMap<>(Port.class);
+        offers.putAll(observed);
+        GUARANTEED_OFFER_QUESTS.forEach((row, quests) -> {
+            CourierTask task = byRow(row);
+            if (task != null
+                    && task.level <= sailingLevel
+                    && !observed.containsKey(task.board)
+                    && quests.stream().allMatch(completed)) {
+                offers.put(task.board, List.of(task));
+            }
+        });
+        return Map.copyOf(offers);
     }
 
     public boolean isIgnoredTask(int id) {

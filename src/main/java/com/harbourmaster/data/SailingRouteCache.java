@@ -19,7 +19,8 @@ import java.util.Set;
 import net.runelite.api.coords.WorldPoint;
 
 public final class SailingRouteCache {
-    private static final int FORMAT_VERSION = 2;
+    public static final double GENERATION_SPEED = 3.0;
+    private static final int FORMAT_VERSION = 3;
     private final BoatSize boatSize;
     private final Map<Integer, Optional<RouteLeg>> routes;
     private final Map<List<Object>, Optional<RouteLeg>> portalRoutes;
@@ -75,7 +76,8 @@ public final class SailingRouteCache {
                 routes.put(PortGraph.routeKey(to, from), Optional.empty());
                 continue;
             }
-            if (entry.points.length < 2
+            if (entry.ticks <= 0
+                    || entry.points.length < 2
                     || !point(entry.points[0]).equals(from.navigationLocation)
                     || !point(entry.points[entry.points.length - 1]).equals(to.navigationLocation)) {
                 throw new IllegalStateException("Invalid sailing route endpoints: " + entry.from + " to " + entry.to);
@@ -84,10 +86,12 @@ public final class SailingRouteCache {
             for (int[] coordinates : entry.points) {
                 points.add(point(coordinates));
             }
-            RouteLeg route = new RouteLeg(from, to, entry.distance, points);
+            RouteLeg route = new RouteLeg(from, to, entry.distance, points, entry.ticks);
             routes.put(PortGraph.routeKey(from, to), Optional.of(route));
             Collections.reverse(points);
-            routes.put(PortGraph.routeKey(to, from), Optional.of(new RouteLeg(to, from, entry.distance, points)));
+            routes.put(
+                    PortGraph.routeKey(to, from),
+                    Optional.of(new RouteLeg(to, from, entry.distance, points, entry.ticks)));
         }
         return Map.copyOf(routes);
     }
@@ -118,7 +122,8 @@ public final class SailingRouteCache {
                 routes.put(key, Optional.empty());
                 continue;
             }
-            if (entry.points.length < 2
+            if (entry.ticks <= 0
+                    || entry.points.length < 2
                     || !point(entry.points[0]).equals(from)
                     || !point(entry.points[entry.points.length - 1]).equals(to)) {
                 throw new IllegalStateException("Invalid portal route endpoints: " + resource);
@@ -127,7 +132,7 @@ public final class SailingRouteCache {
             for (int[] coordinates : entry.points) {
                 points.add(point(coordinates));
             }
-            routes.put(key, Optional.of(new RouteLeg(null, null, entry.distance, points)));
+            routes.put(key, Optional.of(new RouteLeg(null, null, entry.distance, points, entry.ticks)));
         }
         if (!expected.isEmpty()) {
             throw new IllegalStateException("Incomplete portal route data: " + resource);
@@ -150,6 +155,7 @@ public final class SailingRouteCache {
         private String from;
         private String to;
         private Double distance;
+        private int ticks;
         private int[][] points = new int[0][];
     }
 
@@ -159,6 +165,7 @@ public final class SailingRouteCache {
         private int departure;
         private int arrival;
         private Double distance;
+        private int ticks;
         private int[][] points;
     }
 }

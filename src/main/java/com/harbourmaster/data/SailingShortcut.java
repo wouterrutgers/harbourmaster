@@ -6,11 +6,13 @@ import net.runelite.api.coords.WorldPoint;
 public final class SailingShortcut {
     // Portal centres checked against OpenRS2 cache 2720. Exit positions from
     // https://github.com/NathanVegetable/barracuda-trial (GwenithGlideRoutes).
-    // These directed exits also work outside a trial. Headings use east = 0, north = 2.
+    // These directed exits also work outside a trial. Headings use east = 0, north = 4.
+    static final SailingShortcut BLACK =
+            new SailingShortcut("Black portal", new WorldPoint(2105, 3424, 0), 12, new WorldPoint(2198, 3584, 0), 8);
     public static final List<SailingShortcut> GWENITH = List.of(
-            new SailingShortcut("Black portal", new WorldPoint(2105, 3424, 0), 6, new WorldPoint(2198, 3584, 0), 4),
+            BLACK,
             new SailingShortcut(
-                    "Light blue portal", new WorldPoint(2142, 3582, 0), 4, new WorldPoint(2137, 3253, 0), 2));
+                    "Light blue portal", new WorldPoint(2142, 3582, 0), 8, new WorldPoint(2137, 3253, 0), 4));
 
     public final String name;
     public final WorldPoint entrance;
@@ -35,8 +37,10 @@ public final class SailingShortcut {
     }
 
     private static WorldPoint offset(WorldPoint point, int heading, int tiles) {
-        int[] horizontal = {1, 1, 0, -1, -1, -1, 0, 1};
-        int[] vertical = {0, 1, 1, 1, 0, -1, -1, -1};
-        return new WorldPoint(point.getX() + horizontal[heading] * tiles, point.getY() + vertical[heading] * tiles, 0);
+        double angle = heading * 2 * Math.PI / SailingMoves.HEADINGS;
+        return new WorldPoint(
+                point.getX() + (int) Math.round(Math.cos(angle) * tiles),
+                point.getY() + (int) Math.round(Math.sin(angle) * tiles),
+                0);
     }
 }

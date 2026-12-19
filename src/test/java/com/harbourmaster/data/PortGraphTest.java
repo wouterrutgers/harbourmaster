@@ -107,7 +107,9 @@ public class PortGraphTest {
         for (int index = 1; index < points.length; index++) {
             distance += points[index - 1].distanceTo2D(points[index]);
         }
-        return Optional.of(new RouteLeg(null, null, distance, List.of(points)));
+        List<WorldPoint> path = List.of(points);
+        return Optional.of(new RouteLeg(
+                null, null, distance, path, new SailingMoves(SailingMoves.DEFAULT_SPEED).travelTicks(path)));
     }
 
     @Test
@@ -126,14 +128,9 @@ public class PortGraphTest {
             @Override
             public Optional<RouteLeg> route(WorldPoint from, WorldPoint to, BoatSize size, int departure, int arrival) {
                 searches[0]++;
-                List<WorldPoint> points = from.equals(start) && to.equals(blueEntry)
-                        ? List.of(from, new WorldPoint(2600, from.getY(), 0), new WorldPoint(2600, to.getY(), 0), to)
-                        : List.of(from, new WorldPoint(to.getX(), from.getY(), 0), to);
-                double distance = 0;
-                for (int index = 1; index < points.size(); index++) {
-                    distance += points.get(index - 1).distanceTo2D(points.get(index));
-                }
-                return Optional.of(new RouteLeg(null, null, distance, points));
+                return from.equals(start) && to.equals(blueEntry)
+                        ? through(from, new WorldPoint(2600, from.getY(), 0), new WorldPoint(2600, to.getY(), 0), to)
+                        : through(from, new WorldPoint(to.getX(), from.getY(), 0), to);
             }
         });
         graph.setBoatSize(BoatSize.SKIFF);
@@ -179,11 +176,10 @@ public class PortGraphTest {
                     WorldPoint from, WorldPoint to, BoatSize boatSize, int departure, int arrival) {
                 searches[0]++;
                 if (arrival != -1) {
-                    return Optional.of(new RouteLeg(null, null, from.distanceTo2D(to), List.of(from, to)));
+                    return through(from, to);
                 }
                 WorldPoint turn = new WorldPoint(to.getX(), from.getY(), 0);
-                return Optional.of(new RouteLeg(
-                        null, null, from.distanceTo2D(turn) + turn.distanceTo2D(to), List.of(from, turn, to)));
+                return through(from, turn, to);
             }
         });
         graph.setBoatSize(BoatSize.SKIFF);
@@ -198,6 +194,7 @@ public class PortGraphTest {
                             new WorldPoint(start.getX(), start.getY() - moved, 0), Port.LUNAR_ISLE)
                     .orElseThrow();
             assertEquals(route.distance - moved, remaining.distance, 0);
+            assertEquals(route.travelTicks() - moved / SailingMoves.DEFAULT_SPEED, remaining.travelTicks(), 0);
             assertEquals(TravelStep.Kind.PORTAL, remaining.steps.get(1).kind);
             assertFalse(graph.hasMissingRoutes());
         }
@@ -243,6 +240,22 @@ public class PortGraphTest {
     }
 
     @Test
+    public void sloopUsesTheBlackPortalToLunarIsleAndContinuesFromItsExit() {
+        PortGraph graph = new PortGraph((from, to, size) -> {
+            throw new AssertionError("The bundled route should be available");
+        });
+        SailingRouteCache.load(BoatSize.SLOOP, RuneLiteAPI.GSON).applyTo(graph);
+        graph.setShortcuts(true);
+
+        RouteLeg route = graph.route(Port.PRIFDDINAS, Port.LUNAR_ISLE).orElseThrow();
+        assertEquals(TravelStep.Kind.PORTAL, route.steps.get(1).kind);
+        RouteLeg remaining = graph.routeFromPosition(SailingShortcut.BLACK.exit, Port.LUNAR_ISLE)
+                .orElseThrow();
+        assertTrue(remaining.sailingOnly());
+        assertEquals(route.steps.get(2).points, remaining.points);
+    }
+
+    @Test
     public void generatedPrifddinasToLunarIsleRouteClearsTheGwenithPortals() {
         PortGraph graph = new PortGraph((from, to, size) -> {
             throw new AssertionError("The bundled route should be available");
@@ -268,6 +281,7 @@ public class PortGraphTest {
 
     @Test
     public void generatedPortRoutesServeEveryPairForEachBoatSize() {
+        SailingMoves moves = new SailingMoves(SailingRouteCache.GENERATION_SPEED);
         PortGraph graph = new PortGraph((from, to, boatSize) -> {
             throw new AssertionError("Precomputed port routes must not search terrain");
         });
@@ -292,13 +306,7 @@ public class PortGraphTest {
                     Collections.reverse(reversedPoints);
                     assertEquals(reversedPoints, returning.get().points);
                     assertEquals(outward.get().distance, returning.get().distance, 0);
-                    for (int index = 1; index < outward.get().points.size(); index++) {
-                        WorldPoint previous = outward.get().points.get(index - 1);
-                        WorldPoint next = outward.get().points.get(index);
-                        int horizontal = next.getX() - previous.getX();
-                        int vertical = next.getY() - previous.getY();
-                        assertTrue(horizontal == 0 || vertical == 0 || Math.abs(horizontal) == Math.abs(vertical));
-                    }
+                    SailingPathfinderTest.assertSailableHeadings(outward.get(), moves);
                 }
             }
             assertFalse(graph.hasMissingRoutes());
@@ -320,6 +328,31 @@ public class PortGraphTest {
         assertTrue(graph.setBoatSize(BoatSize.RAFT));
         graph.route(Port.PORT_SARIM, Port.MUSA_POINT);
         assertEquals(List.of(BoatSize.SLOOP, BoatSize.RAFT), routedSizes);
+    }
+
+    @Test
+    public void followingAnIntermediateHeadingUpdatesTheTimeBetweenWholeTilePositions() {
+        WorldPoint destination = Port.MUSA_POINT.navigationLocation;
+        WorldPoint start = new WorldPoint(destination.getX() - 22, destination.getY() - 10, 0);
+        PortGraph graph = new PortGraph((from, to, boatSize) -> {
+            assertEquals(start, from);
+            return Optional.of(new RouteLeg(null, null, Math.hypot(22, 10), List.of(start, destination), 8));
+        });
+        graph.setSpeed(3);
+        PortGraph snapshot = graph.detachedSnapshot(start);
+        snapshot.routeFromPosition(start, Port.MUSA_POINT);
+        graph.mergeComputedRoutes(snapshot);
+        RouteLeg original = graph.routeFromPosition(start, Port.MUSA_POINT).orElseThrow();
+        WorldPoint midway = new WorldPoint(start.getX() + 5, start.getY() + 2, 0);
+        RouteLeg remaining = graph.routeFromPosition(midway, Port.MUSA_POINT).orElseThrow();
+        assertEquals(original.points, remaining.points);
+        assertTrue(remaining.travelTicks() < original.travelTicks());
+
+        WorldPoint next = new WorldPoint(start.getX() + 11, start.getY() + 5, 0);
+        RouteLeg advanced = graph.routeFromPosition(next, Port.MUSA_POINT).orElseThrow();
+        assertEquals(List.of(next, destination), advanced.points);
+        assertEquals(original.travelTicks() - 4, advanced.travelTicks(), 0.00001);
+        assertFalse(graph.hasMissingRoutes());
     }
 
     @Test
@@ -397,7 +430,7 @@ public class PortGraphTest {
         WorldPoint approach = new WorldPoint(destination.getX() - 10, destination.getY(), 0);
         PortGraph graph = new PortGraph((from, to, boatSize) -> {
                     searches[0]++;
-                    return Optional.of(new RouteLeg(null, null, 100, List.of(from, approach, to)));
+                    return through(from, new WorldPoint(approach.getX(), from.getY(), 0), approach, to);
                 })
                 .detachedSnapshot(null);
         graph.route(Port.PORT_SARIM, Port.MUSA_POINT);

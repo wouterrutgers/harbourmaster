@@ -6,15 +6,19 @@ import static org.junit.Assert.*;
 import com.harbourmaster.ApiStub;
 import com.harbourmaster.model.ActiveTask;
 import com.harbourmaster.model.CourierTask;
+import com.harbourmaster.model.Port;
 import com.harbourmaster.optimizer.RouteOptimizer;
 import com.harbourmaster.tracker.ActiveTaskTracker;
 import com.harbourmaster.tracker.NoticeboardTracker;
+import com.harbourmaster.tracker.OfferCycleTracker;
 import com.harbourmaster.tracker.TaskVarbits;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.runelite.api.Client;
 import net.runelite.api.ItemComposition;
+import net.runelite.api.Quest;
 import net.runelite.api.gameval.DBTableID;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
@@ -78,6 +82,35 @@ public class RuntimeIntegrationTest {
         assertEquals(200, loaded.itemId);
         assertEquals(A, loaded.pickup);
         assertEquals(D, loaded.delivery);
+    }
+
+    @Test
+    public void anEmptyBoardOverridesItsUnlockedGuaranteedOfferUntilReset() {
+        Map<String, Object> seeds = row(377, 0);
+        seeds.put(DBTableID.PortTask.COL_CARGO + ":0", 32581);
+        seeds.put(DBTableID.PortTask.COL_CARGO + ":1", 8);
+        seeds.put(DBTableID.PortTask.COL_STARTING_PORT + ":0", Port.PRIFDDINAS.databaseRow);
+        seeds.put(DBTableID.PortTask.COL_CARGO_PORT + ":0", Port.PRIFDDINAS.databaseRow);
+        seeds.put(DBTableID.PortTask.COL_ENDING_PORT + ":0", Port.LUNAR_ISLE.databaseRow);
+        rows.put(DBTableID.PortTask.Row.PORT_TASK_PRIFDDINAS_COURIER_15, seeds);
+        PortTaskCatalog catalog = new PortTaskCatalog();
+        catalog.load(client);
+        OfferCycleTracker cycle = new OfferCycleTracker();
+        EnumSet<Quest> completed = EnumSet.of(Quest.LUNAR_DIPLOMACY);
+        assertTrue(catalog.withGuaranteedOffers(cycle.offers(), 99, completed::contains)
+                .isEmpty());
+
+        completed.add(Quest.SONG_OF_THE_ELVES);
+        Map<Port, List<CourierTask>> offers = catalog.withGuaranteedOffers(cycle.offers(), 99, completed::contains);
+        assertEquals(List.of(catalog.byId(377)), offers.get(Port.PRIFDDINAS));
+        assertFalse(cycle.hasObservedOffers(Port.PRIFDDINAS));
+
+        cycle.observe(7, Port.PRIFDDINAS, List.of(), 0);
+        assertTrue(catalog.withGuaranteedOffers(cycle.offers(), 99, completed::contains)
+                .get(Port.PRIFDDINAS)
+                .isEmpty());
+        cycle.observe(8, null, List.of(), 0);
+        assertEquals(offers, catalog.withGuaranteedOffers(cycle.offers(), 99, completed::contains));
     }
 
     @Test

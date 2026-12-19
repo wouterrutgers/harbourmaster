@@ -91,7 +91,7 @@ public class SailingPathfinderTest {
     public void portalApproachRetainsItsRequiredHeading() {
         SailingPathfinder pathfinder = pathfinder(0, 63, 0, 63, Map.of(0, terrain(0, 0, 0, 63, 0, 63, Set.of())));
         RouteLeg route = pathfinder
-                .route(point(10, 30), point(40, 30), BoatSize.SKIFF, -1, 6)
+                .route(point(10, 30), point(40, 30), BoatSize.SKIFF, -1, 12)
                 .orElseThrow(AssertionError::new);
         WorldPoint previous = route.points.get(route.points.size() - 2);
         assertEquals(40, previous.getX());
@@ -125,7 +125,7 @@ public class SailingPathfinderTest {
     }
 
     @Test
-    public void savedRouteRefinementFindsEarlierTurningPointsAroundAnIsland() {
+    public void sailingSearchFindsEarlierTurningPointsAroundAnIsland() {
         Set<Long> land = new HashSet<>();
         for (int x = 25; x <= 35; x++) {
             for (int y = 25; y <= 35; y++) {
@@ -136,29 +136,57 @@ public class SailingPathfinderTest {
         List<WorldPoint> points = List.of(point(10, 30), point(10, 45), point(50, 45), point(50, 30));
         RouteLeg original = new RouteLeg(null, null, measuredDistance(points), points);
 
-        RouteLeg refined = pathfinder.refineRoute(original, BoatSize.RAFT);
+        RouteLeg refined =
+                pathfinder.route(points.get(0), points.get(3), BoatSize.RAFT).orElseThrow();
 
         assertEquals(points.get(0), refined.points.get(0));
         assertEquals(points.get(points.size() - 1), refined.points.get(refined.points.size() - 1));
         assertTrue(refined.distance < original.distance - 8);
         assertTrue(refined.points.stream().anyMatch(point -> !points.contains(point)));
         assertEquals(measuredDistance(refined.points), refined.distance, 0.00001);
-        assertSailableHeadings(refined);
+        assertSailableHeadings(refined, new SailingMoves(SailingMoves.DEFAULT_SPEED));
     }
 
     @Test
     public void openWaterUsesLongCompassHeadingsWithOneTurn() {
         SailingPathfinder pathfinder = pathfinder(0, 63, 0, 63, Map.of(0, terrain(0, 0, 0, 63, 0, 63, Set.of())));
         WorldPoint from = point(10, 12);
-        WorldPoint to = point(48, 35);
+        WorldPoint to = point(47, 33);
 
         RouteLeg route = pathfinder.route(from, to, BoatSize.SLOOP).orElseThrow(AssertionError::new);
 
         assertEquals(from, route.points.get(0));
         assertEquals(to, route.points.get(route.points.size() - 1));
         assertEquals(3, route.points.size());
-        assertEquals(15 + 23 * Math.sqrt(2), route.distance, 0.00001);
-        assertSailableHeadings(route);
+        assertEquals(4 * Math.hypot(7, 3) + 9 * Math.sqrt(2), route.distance, 0.00001);
+        assertEquals(22, route.travelTicks(), 0);
+        assertSailableHeadings(route, new SailingMoves(SailingMoves.DEFAULT_SPEED));
+    }
+
+    @Test
+    public void sloopCannotSwingItsBowThroughTheBanksOfIntersectingChannels() {
+        Set<Long> land = new HashSet<>();
+        for (int x = 0; x <= 40; x++) {
+            for (int y = 0; y <= 40; y++) {
+                if (Math.abs(x - 20) > 1 && Math.abs(y - 20) > 1) {
+                    land.add(tile(x, y));
+                }
+            }
+        }
+        SailingPathfinder pathfinder = pathfinder(0, 40, 0, 40, Map.of(0, terrain(0, 0, 0, 40, 0, 40, land)))
+                .withSpeed(3);
+        WorldPoint crossing = point(20, 20);
+        WorldPoint start = point(10, 20);
+        WorldPoint end = point(20, 30);
+
+        // Each straight run takes three full speed ticks and one slow tick.
+        assertEquals(
+                4,
+                pathfinder.route(start, crossing, BoatSize.SLOOP).orElseThrow().travelTicks(),
+                0);
+        assertEquals(
+                4, pathfinder.route(crossing, end, BoatSize.SLOOP).orElseThrow().travelTicks(), 0);
+        assertTrue(pathfinder.route(start, end, BoatSize.SLOOP).isEmpty());
     }
 
     @Test
@@ -407,13 +435,16 @@ public class SailingPathfinderTest {
         return new SailingPathfinder(new MemoryIndex(regions), minX, maxX, minY, maxY);
     }
 
-    private static void assertSailableHeadings(RouteLeg route) {
+    static void assertSailableHeadings(RouteLeg route, SailingMoves moves) {
         for (int index = 1; index < route.points.size(); index++) {
             int horizontal =
                     route.points.get(index).getX() - route.points.get(index - 1).getX();
             int vertical =
                     route.points.get(index).getY() - route.points.get(index - 1).getY();
-            assertTrue(horizontal == 0 || vertical == 0 || Math.abs(horizontal) == Math.abs(vertical));
+            assertTrue(moves.moves.stream()
+                    .anyMatch(move -> horizontal * move.dy == vertical * move.dx
+                            && (move.dx == 0 || horizontal % move.dx == 0)
+                            && (move.dy == 0 || vertical % move.dy == 0)));
         }
     }
 

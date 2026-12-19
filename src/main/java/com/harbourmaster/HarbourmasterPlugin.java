@@ -51,6 +51,7 @@ import net.runelite.api.GameState;
 import net.runelite.api.IndexDataBase;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
+import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.events.GameObjectDespawned;
@@ -353,7 +354,9 @@ public class HarbourmasterPlugin extends Plugin {
         }
         BoatSize routeBoatSize =
                 travelContext != null && travelContext.boatSize != null ? travelContext.boatSize : ports.getBoatSize();
-        if (portGraph.setBoatSize(routeBoatSize)) {
+        boolean sizeChanged = portGraph.setBoatSize(routeBoatSize);
+        boolean speedChanged = portGraph.setSpeed(travelTracker.speed(client, travelContext));
+        if (sizeChanged || speedChanged) {
             clearPlan();
             previousInputs = null;
         }
@@ -548,16 +551,20 @@ public class HarbourmasterPlugin extends Plugin {
             int freeSlots,
             int tasksUntilReset,
             CourierPlan routeToUpdate) {
+        Map<Port, List<CourierTask>> offers = config.rankOffers() && routeToUpdate == null
+                ? catalog.withGuaranteedOffers(
+                        observedOffers, level, quest -> quest.getState(client) == QuestState.FINISHED)
+                : Map.of();
         CourierPlanRequest request = new CourierPlanRequest(
                 planStart,
                 ports.getBoatPosition(),
                 held,
-                config.rankOffers() ? observedOffers : Map.of(),
+                offers,
                 level,
                 freeSlots,
                 tasksUntilReset,
                 routeToUpdate,
-                config.rankOffers() ? retainedOffers(held, observedOffers, level, tasksUntilReset) : List.of(),
+                offers.isEmpty() ? List.of() : retainedOffers(held, offers, level, tasksUntilReset),
                 travelContext);
         if (planningTask != null) {
             planningTask.cancel(true);
@@ -573,7 +580,7 @@ public class HarbourmasterPlugin extends Plugin {
                                 request.start,
                                 request.boatPosition,
                                 request.held,
-                                request.observedOffers,
+                                request.offers,
                                 request.sailingLevel,
                                 request.freeSlots,
                                 request.tasksUntilReset,
@@ -589,16 +596,16 @@ public class HarbourmasterPlugin extends Plugin {
     }
 
     private List<CourierTask> retainedOffers(
-            List<ActiveTask> held, Map<Port, List<CourierTask>> observedOffers, int level, int tasksUntilReset) {
+            List<ActiveTask> held, Map<Port, List<CourierTask>> offers, int level, int tasksUntilReset) {
         if (previousPlanRequest == null
                 || previousCourierPlan == null
                 || previousPlanRequest.sailingLevel != level
                 || previousPlanRequest.tasksUntilReset != tasksUntilReset) {
             return List.of();
         }
-        for (Map.Entry<Port, List<CourierTask>> board : observedOffers.entrySet()) {
+        for (Map.Entry<Port, List<CourierTask>> board : offers.entrySet()) {
             if (!previousPlanRequest
-                    .observedOffers
+                    .offers
                     .getOrDefault(board.getKey(), List.of())
                     .containsAll(board.getValue())) {
                 return List.of();
@@ -646,7 +653,7 @@ public class HarbourmasterPlugin extends Plugin {
         private final Port start;
         private final WorldPoint boatPosition;
         private final List<ActiveTask> held;
-        private final Map<Port, List<CourierTask>> observedOffers;
+        private final Map<Port, List<CourierTask>> offers;
         private final int sailingLevel;
         private final int freeSlots;
         private final int tasksUntilReset;
@@ -658,7 +665,7 @@ public class HarbourmasterPlugin extends Plugin {
                 Port start,
                 WorldPoint boatPosition,
                 List<ActiveTask> held,
-                Map<Port, List<CourierTask>> observedOffers,
+                Map<Port, List<CourierTask>> offers,
                 int sailingLevel,
                 int freeSlots,
                 int tasksUntilReset,
@@ -668,7 +675,7 @@ public class HarbourmasterPlugin extends Plugin {
             this.start = start;
             this.boatPosition = boatPosition;
             this.held = held;
-            this.observedOffers = observedOffers;
+            this.offers = offers;
             this.sailingLevel = sailingLevel;
             this.freeSlots = freeSlots;
             this.tasksUntilReset = tasksUntilReset;

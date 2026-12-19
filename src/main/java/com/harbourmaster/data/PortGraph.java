@@ -1,5 +1,6 @@
 package com.harbourmaster.data;
 
+import com.google.common.math.IntMath;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteLeg;
 import com.harbourmaster.model.TravelStep;
@@ -16,6 +17,7 @@ import net.runelite.api.coords.WorldPoint;
 public final class PortGraph {
     private static final int ROUTE_FOLLOW_DISTANCE = 4;
     private SailingRouter router;
+    private SailingMoves moves;
     private final boolean background;
     private final Map<Integer, Optional<RouteLeg>> routes = new HashMap<>();
     private final Map<Port, Optional<RouteLeg>> boatRoutes = new EnumMap<>(Port.class);
@@ -35,13 +37,24 @@ public final class PortGraph {
     private boolean missingRoutes;
 
     public PortGraph(SailingRouter router) {
-        this(router, BoatSize.SLOOP, false);
+        this(router, BoatSize.SLOOP, new SailingMoves(SailingMoves.DEFAULT_SPEED), false);
     }
 
-    private PortGraph(SailingRouter router, BoatSize boatSize, boolean background) {
+    private PortGraph(SailingRouter router, BoatSize boatSize, SailingMoves moves, boolean background) {
         this.router = router;
         this.boatSize = boatSize;
+        this.moves = moves;
         this.background = background;
+    }
+
+    public boolean setSpeed(double speed) {
+        if (moves.speed == speed) {
+            return false;
+        }
+        moves = new SailingMoves(speed);
+        router = router.withSpeed(speed);
+        resetRoutes();
+        return true;
     }
 
     public boolean setBoatSize(BoatSize boatSize) {
@@ -79,7 +92,12 @@ public final class PortGraph {
     private <K> void restoreRoutes(Map<K, Optional<RouteLeg>> saved, Map<K, Optional<RouteLeg>> destination) {
         saved.forEach((key, route) -> {
             if (route.isEmpty() || damageReduction < 0 || dangers.allows(route.get(), boatSize, damageReduction)) {
-                destination.put(key, route);
+                destination.put(
+                        key,
+                        moves.speed == SailingRouteCache.GENERATION_SPEED
+                                ? route
+                                : route.map(leg -> new RouteLeg(
+                                        leg.from, leg.to, leg.distance, leg.points, moves.travelTicks(leg.points))));
             }
         });
     }
@@ -111,7 +129,7 @@ public final class PortGraph {
                 shortcuts && previous != null ? remainingShortcut(previous, position) : Optional.empty();
         // Skip direct searches only when even straight sailing cannot beat the cached journey.
         if (remaining.isEmpty()
-                || distance(position, destination.navigationLocation) / 4
+                || openWaterTicks(position, destination.navigationLocation)
                         < remaining.get().travelTicks()) {
             Optional<RouteLeg> sailing = sailingFromPosition(position, destination);
             if (sailing.isPresent()
@@ -126,20 +144,20 @@ public final class PortGraph {
         return route;
     }
 
-    private static Optional<RouteLeg> remainingShortcut(RouteLeg route, WorldPoint position) {
+    private Optional<RouteLeg> remainingShortcut(RouteLeg route, WorldPoint position) {
         RouteLeg best = null;
         for (int index = 0; index < route.steps.size(); index++) {
             TravelStep step = route.steps.get(index);
             if (step.kind != TravelStep.Kind.SAIL) {
                 continue;
             }
-            Optional<RouteLeg> remaining = nearbyRemainingRoute(new RouteLeg(null, route.to, 0, step.points), position);
+            Optional<RouteLeg> remaining = nearbyRemainingRoute(step.points, null, position);
             if (remaining.isEmpty()) {
                 continue;
             }
             List<TravelStep> steps = new ArrayList<>();
             steps.add(new TravelStep(
-                    TravelStep.Kind.SAIL, step.instruction, remaining.get().distance / 4 + 1, remaining.get().points));
+                    TravelStep.Kind.SAIL, step.instruction, remaining.get().travelTicks() + 1, remaining.get().points));
             steps.addAll(route.steps.subList(index + 1, route.steps.size()));
             double distance = remaining.get().distance;
             for (TravelStep next : route.steps.subList(index + 1, route.steps.size())) {
@@ -224,23 +242,21 @@ public final class PortGraph {
             return Optional.empty();
         }
         if (from == to) {
-            return Optional.of(new RouteLeg(from, to, 0, List.of(from.navigationLocation)));
+            return Optional.of(new RouteLeg(from, to, 0, List.of(from.navigationLocation), 0));
         }
         int key = routeKey(from, to);
         if (routes.containsKey(key)) {
             return routes.get(key);
         }
         if (background) {
-            Optional<RouteLeg> route = searchRoute(from, from.navigationLocation, to);
-            cacheRoute(from, to, route);
-            return route;
+            return searchRoute(from, from.navigationLocation, to);
         }
         missingRoutes = true;
         return Optional.empty();
     }
 
     public PortGraph detachedSnapshot(WorldPoint position) {
-        PortGraph snapshot = new PortGraph(router, boatSize, true);
+        PortGraph snapshot = new PortGraph(router, boatSize, moves, true);
         snapshot.dangers = dangers;
         snapshot.damageReduction = damageReduction;
         snapshot.routes.putAll(routes);
@@ -295,7 +311,9 @@ public final class PortGraph {
         for (SailingShortcut shortcut : SailingShortcut.GWENITH) {
             WorldPoint entry = shortcut.approach(boatSize);
             WorldPoint exit = shortcut.departure(boatSize);
-            double minimum = (distance(position, entry) + distance(exit, to.navigationLocation)) / 4 + 4;
+            double portalTicks = 2 + openWaterTicks(entry, shortcut.entrance) + openWaterTicks(shortcut.exit, exit);
+            double minimum =
+                    openWaterTicks(position, entry) + openWaterTicks(exit, to.navigationLocation) + portalTicks + 2;
             if (best != null && minimum >= best.travelTicks()) {
                 continue;
             }
@@ -314,17 +332,17 @@ public final class PortGraph {
                             new TravelStep(
                                     TravelStep.Kind.SAIL,
                                     "Sail to the " + shortcut.name.toLowerCase(java.util.Locale.ROOT),
-                                    approach.get().distance / 4 + 1,
+                                    approach.get().travelTicks() + 1,
                                     approach.get().points),
                             new TravelStep(
                                     TravelStep.Kind.PORTAL,
                                     "Enter the " + shortcut.name.toLowerCase(java.util.Locale.ROOT),
-                                    2 + (distance(entry, shortcut.entrance) + distance(shortcut.exit, exit)) / 4,
+                                    portalTicks,
                                     List.of(entry, exit)),
                             new TravelStep(
                                     TravelStep.Kind.SAIL,
                                     "Sail to " + to.name,
-                                    departure.get().distance / 4 + 1,
+                                    departure.get().travelTicks() + 1,
                                     departure.get().points)));
             if (best == null || candidate.travelTicks() < best.travelTicks()) {
                 best = candidate;
@@ -348,7 +366,7 @@ public final class PortGraph {
                     .map(route -> nearbyRemainingRoute(route.get(), from))
                     .filter(Optional::isPresent)
                     .map(Optional::get)
-                    .min(java.util.Comparator.comparingDouble(route -> route.distance));
+                    .min(Comparator.comparingDouble(RouteLeg::travelTicks));
             // Keep only the latest moving approach to each portal.
             portalSegments
                     .keySet()
@@ -373,7 +391,7 @@ public final class PortGraph {
                 .map(route -> nearbyRemainingRoute(route, position))
                 .filter(Optional::isPresent)
                 .map(Optional::get)
-                .min(java.util.Comparator.comparingDouble(route -> route.distance));
+                .min(Comparator.comparingDouble(RouteLeg::travelTicks));
         if (prepared.isPresent()) {
             return prepared;
         }
@@ -390,9 +408,9 @@ public final class PortGraph {
                         : nearbyRemainingRoute(route, position))
                 .filter(Optional::isPresent)
                 .map(Optional::get)
-                .min(java.util.Comparator.comparingDouble(route -> route.distance));
+                .min(Comparator.comparingDouble(RouteLeg::travelTicks));
         if (departure.isPresent()) {
-            return Optional.of(new RouteLeg(null, destination, departure.get().distance, departure.get().points));
+            return departure.map(leg -> new RouteLeg(null, destination, leg.distance, leg.points, leg.travelTicks()));
         }
         return routes.values().stream()
                 .filter(Optional::isPresent)
@@ -403,78 +421,86 @@ public final class PortGraph {
                 .map(Optional::get)
                 .min(Comparator.comparing(
                                 (RouteLeg route) -> !route.points.get(0).equals(position))
-                        .thenComparingDouble(route -> route.distance));
+                        .thenComparingDouble(RouteLeg::travelTicks));
     }
 
-    private void cacheRoute(Port from, Port to, Optional<RouteLeg> route) {
-        routes.put(routeKey(from, to), route);
-        routes.put(routeKey(to, from), route.map(forward -> {
-            List<WorldPoint> points = new ArrayList<>(forward.points);
-            Collections.reverse(points);
-            return new RouteLeg(to, from, forward.distance, points);
-        }));
+    private double openWaterTicks(WorldPoint from, WorldPoint to) {
+        return moves.openWaterTicks(to.getX() - from.getX(), to.getY() - from.getY());
     }
 
     private Optional<RouteLeg> searchRoute(Port from, WorldPoint position, Port to) {
-        return router.route(position, to.navigationLocation, boatSize)
-                .map(route -> new RouteLeg(from, to, route.distance, route.points));
+        Optional<RouteLeg> sailing = router.route(position, to.navigationLocation, boatSize);
+        Optional<RouteLeg> outward =
+                sailing.map(leg -> new RouteLeg(from, to, leg.distance, leg.points, leg.travelTicks()));
+        if (from != null) {
+            routes.put(routeKey(from, to), outward);
+            routes.put(routeKey(to, from), sailing.map(leg -> {
+                List<WorldPoint> points = new ArrayList<>(leg.points);
+                Collections.reverse(points);
+                return new RouteLeg(to, from, leg.distance, points, leg.travelTicks());
+            }));
+        }
+        return outward;
     }
 
-    private static Optional<RouteLeg> remainingRoute(RouteLeg route, WorldPoint position) {
-        List<WorldPoint> points = route.points;
+    private Optional<RouteLeg> nearbyRemainingRoute(RouteLeg route, WorldPoint position) {
+        return nearbyRemainingRoute(route.points, route.to, position);
+    }
+
+    private Optional<RouteLeg> nearbyRemainingRoute(List<WorldPoint> points, Port destination, WorldPoint position) {
         if (points.size() == 1 && points.get(0).equals(position)) {
-            return Optional.of(new RouteLeg(null, route.to, 0, List.of(position)));
+            return Optional.of(new RouteLeg(null, destination, 0, points, 0));
         }
+        int closest = -1;
+        double closestDistance = ROUTE_FOLLOW_DISTANCE;
+        WorldPoint start = null;
+        double passed = 0;
         for (int index = 1; index < points.size(); index++) {
             WorldPoint from = points.get(index - 1);
             WorldPoint to = points.get(index);
-            if (!onSegment(position, from, to)) {
+            if (from.getPlane() != position.getPlane() || to.getPlane() != position.getPlane() || from.equals(to)) {
                 continue;
             }
-            List<WorldPoint> remaining = new ArrayList<>();
-            remaining.add(position);
-            if (!position.equals(to)) {
-                remaining.add(to);
+            int dx = to.getX() - from.getX();
+            int dy = to.getY() - from.getY();
+            int x = position.getX() - from.getX();
+            int y = position.getY() - from.getY();
+            int squared = dx * dx + dy * dy;
+            int progress = Math.max(0, Math.min(squared, x * dx + y * dy));
+            double fraction = (double) progress / squared;
+            double deviation = Math.hypot(x - dx * fraction, y - dy * fraction);
+            if (deviation > closestDistance) {
+                continue;
             }
-            remaining.addAll(points.subList(index + 1, points.size()));
-            double distance = distance(position, to);
-            for (int next = index + 1; next < points.size(); next++) {
-                distance += distance(points.get(next - 1), points.get(next));
-            }
-            return Optional.of(new RouteLeg(null, route.to, distance, remaining));
-        }
-        return Optional.empty();
-    }
-
-    private static Optional<RouteLeg> nearbyRemainingRoute(RouteLeg route, WorldPoint position) {
-        Optional<RouteLeg> exact = remainingRoute(route, position);
-        if (exact.isPresent()) {
-            return exact;
-        }
-        WorldPoint closest = null;
-        double closestDistance = ROUTE_FOLLOW_DISTANCE;
-        for (int index = 1; index < route.points.size(); index++) {
-            WorldPoint from = route.points.get(index - 1);
-            WorldPoint to = route.points.get(index);
-            int horizontal = to.getX() - from.getX();
-            int vertical = to.getY() - from.getY();
-            int steps = Math.max(Math.abs(horizontal), Math.abs(vertical));
-            double fraction =
-                    ((position.getX() - from.getX()) * horizontal + (position.getY() - from.getY()) * vertical)
-                            / (double) (horizontal * horizontal + vertical * vertical);
-            int step = (int) Math.round(Math.max(0, Math.min(1, fraction)) * steps);
-            WorldPoint projected = new WorldPoint(
-                    from.getX() + horizontal * step / steps,
-                    from.getY() + vertical * step / steps,
-                    position.getPlane());
-            double deviation = distance(position, projected);
-            if (deviation <= closestDistance && onSegment(projected, from, to)) {
-                closest = projected;
-                closestDistance = deviation;
+            // An intermediate heading may span many tiles between whole coordinates. Draw from
+            // the last whole point on the checked line, but time from the actual projection.
+            int steps = IntMath.gcd(Math.abs(dx), Math.abs(dy));
+            int step = progress / (squared / steps);
+            start = new WorldPoint(
+                    from.getX() + dx * step / steps, from.getY() + dy * step / steps, position.getPlane());
+            passed = (double) (progress % (squared / steps)) / squared;
+            closest = index;
+            closestDistance = deviation;
+            if (deviation == 0) {
+                break;
             }
         }
-        // Trim the checked route itself instead of drawing an unchecked shortcut from the boat.
-        return closest == null ? Optional.empty() : remainingRoute(route, closest);
+        if (closest == -1) {
+            return Optional.empty();
+        }
+        WorldPoint from = points.get(closest - 1);
+        WorldPoint to = points.get(closest);
+        List<WorldPoint> remaining = new ArrayList<>();
+        if (!start.equals(to)) {
+            remaining.add(start);
+        }
+        remaining.addAll(points.subList(closest, points.size()));
+        double distance = -passed * distance(from, to);
+        for (int index = 1; index < remaining.size(); index++) {
+            distance += distance(remaining.get(index - 1), remaining.get(index));
+        }
+        double ticks = moves.travelTicks(remaining) - passed * openWaterTicks(from, to);
+        return Optional.of(new RouteLeg(null, destination, distance, remaining, ticks));
     }
 
     private static boolean onSegment(WorldPoint point, WorldPoint from, WorldPoint to) {
