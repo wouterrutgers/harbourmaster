@@ -213,6 +213,9 @@ public class HarbourmasterPluginTest {
                         return new Item[0];
                     });
                 }
+                if (arguments[0].equals(InventoryID.SAILING_BOAT_1_CARGOHOLD + 32768)) {
+                    return null;
+                }
                 assertEquals(InventoryID.WORN, arguments[0]);
                 return equipment;
             case "getVarbitValue":

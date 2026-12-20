@@ -68,9 +68,14 @@ public class TravelTrackerTest {
                             return items;
                         });
             case "getItemDefinition":
-                return ApiStub.of(ItemComposition.class, (operation, ignored) -> {
-                    assertEquals("getName", operation);
-                    return "Staff of air";
+                int id = (int) arguments[0];
+                return ApiStub.of(ItemComposition.class, (operation, parameters) -> {
+                    assertEquals("getIntValue", operation);
+                    int param = (int) parameters[0];
+                    return (id == ItemID.CARGO_CRATE_FURS_ALDARIN && param == 2504)
+                                    || (id == ItemID.SAILING_ALBATROSS_BEAK && param == 2505)
+                            ? 1
+                            : 0;
                 });
             default:
                 throw new AssertionError(method);
@@ -136,8 +141,28 @@ public class TravelTrackerTest {
         assertFalse(usesSummon(plan(A, tasks)));
         containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
         assertTrue(usesSummon(plan(A, tasks)));
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[] {new Item(ItemID.STAFF_OF_AIR, 1)});
-        assertFalse(usesSummon(plan(A, tasks)));
+        int openedHold = InventoryID.SAILING_BOAT_1_CARGOHOLD + 32768;
+        containers.clear();
+        containers.put(openedHold, new Item[] {
+            new Item(ItemID.STAFF_OF_AIR, 1),
+            new Item(ItemID.SAILING_FINE_FISH_OFFCUTS, 5),
+            new Item(ItemID.FISH_CRATE_EMPTY, 1)
+        });
+        tracker.clear();
+        assertTrue(usesSummon(plan(A, tasks)));
+
+        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
+        for (int id : new int[] {
+            ItemID.CARGO_CRATE_FURS_ALDARIN,
+            ItemID.SAILING_ALBATROSS_BEAK,
+            ItemID.SAILING_SMALL_SHIPWRECK_SALVAGE,
+            ItemID.RAW_MARLIN,
+            ItemID.FISH_CRATE_MARLIN_VAR,
+            ItemID.SHARK
+        }) {
+            containers.put(openedHold, new Item[] {new Item(ItemID.STAFF_OF_AIR, 1), new Item(id, 1)});
+            assertFalse("Unsafe summon with item " + id, usesSummon(plan(A, tasks)));
+        }
     }
 
     @Test
