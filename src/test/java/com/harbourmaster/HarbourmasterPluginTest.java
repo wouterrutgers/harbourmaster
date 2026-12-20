@@ -1127,7 +1127,7 @@ public class HarbourmasterPluginTest {
     }
 
     @Test
-    public void sailingTowardsARememberedOfferKeepsGuidanceUntilAMinuteWithoutProgress()
+    public void sailingTowardsARememberedOfferDoesNotExtendOrReactivateGuidance()
             throws ReflectiveOperationException, InterruptedException {
         dock();
         boardOpen = true;
@@ -1142,15 +1142,14 @@ public class HarbourmasterPluginTest {
         publishPlan();
         assertEquals(B, plugin.getSnapshot().nextPort());
 
-        for (int seconds = 30; seconds <= 420; seconds += 30) {
-            location = location.dx(-50);
-            tickAt(seconds);
-            assertTrue(plugin.isGuidanceActive());
-        }
-
-        tickAt(479);
+        location = location.dx(-50);
+        tickAt(60);
         assertTrue(plugin.isGuidanceActive());
-        tickAt(480);
+        tickAt(61);
+        assertFalse(plugin.isGuidanceActive());
+
+        location = location.dx(-50);
+        tickAt(62);
         assertFalse(plugin.isGuidanceActive());
     }
 

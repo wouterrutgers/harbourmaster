@@ -378,25 +378,14 @@ public class HarbourmasterPlugin extends Plugin {
             clearPlan();
             previousInputs = null;
         }
-        HarbourmasterSnapshot previous = snapshot;
-        updateSnapshot(held, routeBoatSize, leavingDock);
-        boolean sailingProgress = ports.getBoatPosition() != null
-                && previous.sailingNext()
-                && snapshot.sailingNext()
-                && previous.nextPort() == snapshot.nextPort()
-                && snapshot.currentLeg.travelTicks() < previous.currentLeg.travelTicks();
         boolean atBoatOrDock = ports.getDock() != null
                 || client.getLocalPlayer() != null
                         && !client.getLocalPlayer().getWorldView().isTopLevel();
         guidanceActive = guidanceActivity.update(
                         !held.isEmpty() && atBoatOrDock,
                         noticeboard.isOpen() || noticeboard.isDetailsOpen() || noticeboard.isOpeningDetails(),
-                        sailingProgress,
                         clock.instant())
                 && (travelContext != null || atBoatOrDock);
-    }
-
-    private void updateSnapshot(List<ActiveTask> held, BoatSize routeBoatSize, boolean leavingDock) {
         int completedTasks = client.getVarbitValue(VarbitID.PORT_TASKS_COMPLETED_TODAY);
         progress.observe(ports.getBoatPosition() == null ? planStart : ports.getDock(), held, completedTasks);
         offerCycles.observe(
