@@ -6,9 +6,9 @@ public final class GuidanceActivityTracker {
     private Instant activeUntil = Instant.MIN;
     private boolean wasActive;
 
-    public boolean update(boolean hasTasks, boolean browsingNoticeboard, Instant now) {
+    public boolean update(boolean hasTasks, boolean browsingNoticeboard, boolean sailingProgress, Instant now) {
         boolean active = hasTasks || browsingNoticeboard;
-        if (active || wasActive) {
+        if (active || wasActive || sailingProgress) {
             activeUntil = now.plusSeconds(60);
         }
         wasActive = active;

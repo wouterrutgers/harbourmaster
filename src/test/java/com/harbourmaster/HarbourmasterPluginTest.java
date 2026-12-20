@@ -976,6 +976,34 @@ public class HarbourmasterPluginTest {
     }
 
     @Test
+    public void sailingTowardsARememberedOfferKeepsGuidanceUntilAMinuteWithoutProgress()
+            throws ReflectiveOperationException, InterruptedException {
+        dock();
+        boardOpen = true;
+        tickAt(0);
+        publishPlan();
+
+        boardOpen = false;
+        aboard = true;
+        varbits.put(VarbitID.SAILING_TRANSMIT_IS_AT_SEA, 1);
+        location = B.navigationLocation.dx(1000);
+        tickAt(1);
+        publishPlan();
+        assertEquals(B, plugin.getSnapshot().nextPort());
+
+        for (int seconds = 30; seconds <= 420; seconds += 30) {
+            location = location.dx(-50);
+            tickAt(seconds);
+            assertTrue(plugin.isGuidanceActive());
+        }
+
+        tickAt(479);
+        assertTrue(plugin.isGuidanceActive());
+        tickAt(480);
+        assertFalse(plugin.isGuidanceActive());
+    }
+
+    @Test
     public void guidanceRequiresABoatOrDockAndExpiresAfterTheLastTask() throws ReflectiveOperationException {
         dock();
         tickAt(0);
