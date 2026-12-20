@@ -11,17 +11,21 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import net.runelite.api.coords.WorldPoint;
 
 public final class CourierCyclePlanner {
     private static final int BUNDLE_SEARCH_WIDTH = 8;
     private static final int MAX_ROUTE_EVENTS = 15;
     private final RouteOptimizer optimizer;
-    private final CourierTimeModel timeModel = new CourierTimeModel();
+    private final CourierTimeModel timeModel;
 
     public CourierCyclePlanner(RouteOptimizer optimizer) {
+        this(optimizer, new CourierTimeModel(0, 0));
+    }
+
+    public CourierCyclePlanner(RouteOptimizer optimizer, CourierTimeModel timeModel) {
         this.optimizer = optimizer;
+        this.timeModel = timeModel;
     }
 
     public CourierPlan plan(
@@ -32,18 +36,6 @@ public final class CourierCyclePlanner {
             int sailingLevel,
             int freeSlots,
             int tasksUntilReset) {
-        return plan(start, boatPosition, held, observedOffers, sailingLevel, freeSlots, tasksUntilReset, List.of());
-    }
-
-    public CourierPlan plan(
-            Port start,
-            WorldPoint boatPosition,
-            List<ActiveTask> held,
-            Map<Port, List<CourierTask>> observedOffers,
-            int sailingLevel,
-            int freeSlots,
-            int tasksUntilReset,
-            List<CourierTask> retainedOffers) {
         CourierPlan best = evaluate(start, boatPosition, held, List.of(), freeSlots, tasksUntilReset);
         if (!best.available) {
             return best;
@@ -62,14 +54,6 @@ public final class CourierCyclePlanner {
             return best;
         }
         List<CourierTask> candidates = candidates(held, observedOffers, sailingLevel);
-        List<CourierTask> remaining =
-                retainedOffers.stream().filter(candidates::contains).collect(Collectors.toList());
-        if (!remaining.isEmpty()) {
-            CourierPlan continued = evaluate(start, boatPosition, held, remaining, freeSlots, tasksUntilReset);
-            if (continued.available) {
-                return continued;
-            }
-        }
         List<CourierPlan> frontier = new ArrayList<>();
         for (CourierTask task : candidates) {
             CourierPlan plan = evaluate(start, boatPosition, held, List.of(task), freeSlots, tasksUntilReset);

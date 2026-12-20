@@ -17,7 +17,7 @@ Rewards are normally paid when you finish unloading. If a completed task still o
 
 ## How recommendations work
 
-Harbourmaster compares combinations of offers from the boards you have opened, together with your accepted tasks, to find an efficient courier plan. Several tasks sharing a route can be better than one offer with a higher individual XP reward. Recommendations use estimated travel and cargo handling time to compare courier XP per hour.
+Harbourmaster compares combinations of offers from the boards you have opened, together with your accepted tasks, to find an efficient courier plan. Several tasks sharing a route can be better than one offer with a higher individual XP reward. When new offers appear, Harbourmaster compares courier XP per hour across the whole trip. It includes XP already earned and estimated travel and handling time for both completed and remaining stops. Time spent idle does not count. The next trip starts fresh once you finish the planned deliveries.
 
 Before you open a board, Harbourmaster assumes that deliveries from Prifddinas, Port Roberts and Port Tyras to Lunar Isle and from Aldarin to Prifddinas are available if you meet the requirements. Once you open the board, Harbourmaster uses its actual offers for the rest of the offer cycle.
 

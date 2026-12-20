@@ -86,18 +86,24 @@ public class HarbourmasterPluginTest {
     private final CountDownLatch searchReleased = new CountDownLatch(1);
     private final CountDownLatch searchCancelled = new CountDownLatch(1);
     private int routeSearches;
-    private final Widget boardEntry = ApiStub.of(Widget.class, (method, arguments) -> {
-        if (method.equals("getOnOpListener")) {
-            return new Object[] {1, 2, 3, task.databaseRow};
-        }
-        throw new AssertionError(method);
-    });
+    private final Widget boardEntry = entry(task);
+
+    private static Widget entry(CourierTask task) {
+        return ApiStub.of(Widget.class, (method, arguments) -> {
+            if (method.equals("getOnOpListener")) {
+                return new Object[] {1, 2, 3, task.databaseRow};
+            }
+            throw new AssertionError(method);
+        });
+    }
+
+    private Widget[] boardEntries = {boardEntry};
     private final Widget board = ApiStub.of(Widget.class, (method, arguments) -> {
         switch (method) {
             case "isHidden":
                 return !boardOpen;
             case "getDynamicChildren":
-                return new Widget[] {boardEntry};
+                return boardEntries;
             default:
                 throw new AssertionError(method);
         }
@@ -190,6 +196,10 @@ public class HarbourmasterPluginTest {
         switch (method) {
             case "getGameState":
                 return gameState;
+            case "runScript":
+                return null;
+            case "getIntStack":
+                return new int[] {2};
             case "getAccountHash":
                 return accountHash;
             case "getIndex":
@@ -690,6 +700,94 @@ public class HarbourmasterPluginTest {
     }
 
     @Test
+    public void openingPortRobertsScoresTheWholeTripFromAldarin()
+            throws ReflectiveOperationException, InterruptedException {
+        CourierTask fruit = courier(2, Port.ALDARIN, Port.PORT_TYRAS, 5534);
+        CourierTask ore = new CourierTask(
+                4, 4, "Ore", 50, Port.PORT_ROBERTS, 104, "Ores", 4, 810, Port.PORT_ROBERTS, Port.LANDS_END);
+        CourierTask fur = sailToRoberts(fruit, ore);
+        double initial = plugin.getSnapshot().courierPlan.experiencePerHour;
+        openRobertsBoard(fur, ore);
+        assertTrue(plugin.getSnapshot().recommends(fur));
+        assertEquals(initial, plugin.getSnapshot().courierPlan.experiencePerHour, 0.001);
+
+        boardOpen = false;
+        varbits.put(TaskVarbits.IDS[1], fur.id);
+        varbits.put(TaskVarbits.TAKEN[1], fur.quantity);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        assertEquals(Port.PORT_TYRAS, plugin.getSnapshot().nextPort());
+
+        plugin.getPorts().clear();
+        dock(Port.PORT_TYRAS);
+        varbits.put(TaskVarbits.DELIVERED[0], fruit.quantity);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        assertEquals(initial, plugin.getSnapshot().courierPlan.experiencePerHour, 0.001);
+
+        varbits.remove(TaskVarbits.IDS[0]);
+        varbits.put(VarbitID.PORT_TASKS_COMPLETED_TODAY, 1);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        assertEquals(initial, plugin.getSnapshot().courierPlan.experiencePerHour, 0.001);
+    }
+
+    @Test
+    public void aBetterDeliveryCanReplaceThePlannedLunarOfferAtPortRoberts()
+            throws ReflectiveOperationException, InterruptedException {
+        CourierTask fish = courier(2, Port.PORT_PISCARILIUS, Port.RED_ROCK, 9129);
+        CourierTask herbs = new CourierTask(
+                4, 4, "Herbs", 60, Port.PORT_ROBERTS, 104, "Herbs", 4, 3837, Port.PORT_ROBERTS, Port.RED_ROCK);
+        CourierTask fur = sailToRoberts(fish, herbs);
+        openRobertsBoard(fur, herbs);
+        assertTrue(plugin.getSnapshot().recommends(herbs));
+        assertFalse(plugin.getSnapshot().recommends(fur));
+    }
+
+    private CourierTask sailToRoberts(CourierTask held, CourierTask other)
+            throws ReflectiveOperationException, InterruptedException {
+        CourierTask fur = new CourierTask(
+                3, 8979, "Fur", 76, Port.PORT_ROBERTS, 103, "Furs", 8, 3015, Port.PORT_ROBERTS, Port.LUNAR_ISLE);
+        CourierTask logs = new CourierTask(
+                5, 9022, "Logs", 76, Port.PORT_TYRAS, 105, "Logs", 7, 3286, Port.PORT_TYRAS, Port.LUNAR_ISLE);
+        CourierTask seeds = new CourierTask(
+                6, 9040, "Seeds", 76, Port.PRIFDDINAS, 106, "Seeds", 8, 2746, Port.PRIFDDINAS, Port.LUNAR_ISLE);
+        PortTaskCatalog catalog = (PortTaskCatalog) field(plugin, "catalog").get(plugin);
+        field(catalog, "byId").set(catalog, Map.of(held.id, held, fur.id, fur));
+        Map<Integer, CourierTask> rows = new HashMap<>();
+        for (CourierTask offer : List.of(fur, logs, seeds, other)) {
+            rows.put(offer.databaseRow, offer);
+        }
+        field(catalog, "byRow").set(catalog, rows);
+        SailingRouteCache.load(BoatSize.SLOOP, RuneLiteAPI.GSON)
+                .applyTo((PortGraph) field(plugin, "portGraph").get(plugin));
+        varbits.put(TaskVarbits.IDS[0], held.id);
+        varbits.put(TaskVarbits.TAKEN[0], held.quantity);
+        varbits.put(VarbitID.PORT_TASK_EXTRA_SLOTS_UNLOCKED, 4);
+        varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_HULL, 6);
+        varbits.put(VarbitID.SAILING_BOAT_1_KEEL, 4);
+        dock(held.pickup);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        assertEquals(Port.PORT_ROBERTS, plugin.getSnapshot().nextPort());
+        assertTrue(plugin.getSnapshot().courierPlan.selectedOffers.contains(fur));
+        return fur;
+    }
+
+    private void openRobertsBoard(CourierTask fur, CourierTask other) throws InterruptedException {
+        plugin.getPorts().clear();
+        dock(Port.PORT_ROBERTS);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+        boardOpen = true;
+        boardEntries = new Widget[] {entry(fur), entry(other)};
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+    }
+
+    @Test
     public void rememberedOffersMustBeAcceptedBeforeTheEighthCompletion()
             throws ReflectiveOperationException, InterruptedException {
         CourierTask held = courier(2, A, B, 100);
@@ -973,6 +1071,59 @@ public class HarbourmasterPluginTest {
         varbits.put(VarbitID.PORT_TASK_EXTRA_SLOTS_UNLOCKED, 0);
         plugin.onGameTick(new GameTick());
         assertFalse(plugin.shouldCheckNoticeboard());
+    }
+
+    @Test
+    public void theNextTripStartsFreshWhenTheLastDeliveryPaysOutImmediately()
+            throws ReflectiveOperationException, InterruptedException {
+        CourierTask previous = courier(2, A, B, 5000);
+        PortTaskCatalog catalog = (PortTaskCatalog) field(plugin, "catalog").get(plugin);
+        field(catalog, "byId").set(catalog, Map.of(task.id, task, previous.id, previous));
+        varbits.put(TaskVarbits.IDS[0], previous.id);
+        varbits.put(TaskVarbits.TAKEN[0], previous.quantity);
+        dock(A);
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+
+        plugin.getPorts().clear();
+        dock(B);
+        varbits.remove(TaskVarbits.IDS[0]);
+        varbits.remove(TaskVarbits.TAKEN[0]);
+        varbits.put(VarbitID.PORT_TASKS_COMPLETED_TODAY, 1);
+        boardOpen = true;
+        plugin.onGameTick(new GameTick());
+        publishPlan();
+
+        var next = plugin.getSnapshot().courierPlan;
+        assertTrue(plugin.getSnapshot().recommends(task));
+        double ticks = next.route.legs.get(0).travelTicks() + 3;
+        assertEquals(task.experience * 6000 / ticks, next.experiencePerHour, 0.001);
+    }
+
+    @Test
+    public void pausingAtSeaDoesNotChangeTheEstimatedRateForTheTrip()
+            throws ReflectiveOperationException, InterruptedException {
+        varbits.put(TaskVarbits.IDS[0], task.id);
+        varbits.put(TaskVarbits.TAKEN[0], task.quantity);
+        aboard = true;
+        varbits.put(VarbitID.SAILING_TRANSMIT_IS_AT_SEA, 1);
+        plugin.getPorts().update(client, B);
+        location = D.navigationLocation.dx(-2792);
+        tickAt(0);
+        publishPlan();
+        assertEquals(700, plugin.getSnapshot().currentLeg.travelTicks(), 0.001);
+        double initial = plugin.getSnapshot().courierPlan.experiencePerHour;
+
+        location = D.navigationLocation.dx(-796);
+        tickAt(180);
+        assertEquals(400, plugin.getSnapshot().currentLeg.travelTicks(), 0.001);
+        assertEquals(initial, plugin.getSnapshot().courierPlan.experiencePerHour, 0.001);
+
+        tickAt(780);
+        varbits.put(VarbitID.PORT_TASK_EXTRA_SLOTS_UNLOCKED, 1);
+        tickAt(781);
+        publishPlan();
+        assertEquals(initial, plugin.getSnapshot().courierPlan.experiencePerHour, 0.001);
     }
 
     @Test
