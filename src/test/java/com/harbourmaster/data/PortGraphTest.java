@@ -256,24 +256,26 @@ public class PortGraphTest {
     }
 
     @Test
-    public void generatedPrifddinasToLunarIsleRouteClearsTheGwenithPortals() {
+    public void routesToPrifddinasLeaveRoomForSteeringPastTheGwenithPortals() {
         PortGraph graph = new PortGraph((from, to, size) -> {
             throw new AssertionError("The bundled route should be available");
         });
-        List<WorldPoint> portals = List.of(new WorldPoint(2106, 3574, 0), new WorldPoint(2133, 3582, 0));
+        List<WorldPoint> portals =
+                List.of(new WorldPoint(2106, 3574, 0), new WorldPoint(2133, 3582, 0), new WorldPoint(2155, 3247, 0));
         for (BoatSize size : BoatSize.values()) {
             graph.setBoatSize(size);
             SailingRouteCache.load(size, RuneLiteAPI.GSON).applyTo(graph);
-            List<WorldPoint> points =
-                    graph.route(Port.PRIFDDINAS, Port.LUNAR_ISLE).orElseThrow().points;
-            for (int index = 1; index < points.size(); index++) {
-                WorldPoint from = points.get(index - 1);
-                WorldPoint to = points.get(index);
-                Line2D segment = new Line2D.Double(from.getX(), from.getY(), to.getX(), to.getY());
-                for (WorldPoint portal : portals) {
-                    assertTrue(
-                            size + " route passes too close to " + portal,
-                            segment.ptSegDist(portal.getX(), portal.getY()) >= 4);
+            for (Port origin : List.of(Port.LUNAR_ISLE, Port.PORT_TYRAS, Port.DEEPFIN_POINT)) {
+                List<WorldPoint> points = graph.route(origin, Port.PRIFDDINAS).orElseThrow().points;
+                for (int index = 1; index < points.size(); index++) {
+                    WorldPoint from = points.get(index - 1);
+                    WorldPoint to = points.get(index);
+                    Line2D segment = new Line2D.Double(from.getX(), from.getY(), to.getX(), to.getY());
+                    for (WorldPoint portal : portals) {
+                        assertTrue(
+                                size + " from " + origin + " passes too close to " + portal,
+                                segment.ptSegDist(portal.getX(), portal.getY()) >= 4 + PortGraph.ROUTE_FOLLOW_DISTANCE);
+                    }
                 }
             }
         }

@@ -1,6 +1,9 @@
 package com.harbourmaster.tools;
 
+import com.harbourmaster.data.PortGraph;
 import com.harbourmaster.data.SailingPathfinder;
+import com.harbourmaster.data.SailingShortcut;
+import java.awt.Rectangle;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -77,7 +80,7 @@ final class SailingObstacleGenerator {
                 }
                 int width = rotation % 2 == 0 ? definition.getSizeX() : definition.getSizeY();
                 int height = rotation % 2 == 0 ? definition.getSizeY() : definition.getSizeX();
-                int clearance = portal ? 1 : 0;
+                int clearance = portal ? portalClearance(new Rectangle(x, y, width, height)) : 0;
                 for (int horizontal = -clearance; horizontal < width + clearance; horizontal++) {
                     for (int vertical = -clearance; vertical < height + clearance; vertical++) {
                         block(regions, x + horizontal, y + vertical);
@@ -87,6 +90,18 @@ final class SailingObstacleGenerator {
         }
         System.out.println("Generated object obstacles for " + regions.size() + " regions");
         return regions;
+    }
+
+    private static int portalClearance(Rectangle portal) {
+        // The narrow shortcut channels need the approach and departure points in SailingShortcut.
+        for (SailingShortcut shortcut : SailingShortcut.GWENITH) {
+            if (portal.contains(shortcut.entrance.getX(), shortcut.entrance.getY())
+                    || portal.contains(shortcut.exit.getX(), shortcut.exit.getY())) {
+                return 1;
+            }
+        }
+        // Leave one tile clear even at the edge of the route following tolerance.
+        return 1 + PortGraph.ROUTE_FOLLOW_DISTANCE;
     }
 
     static void write(Map<Integer, BitSet> regions) throws IOException {
