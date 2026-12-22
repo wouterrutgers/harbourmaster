@@ -19,7 +19,7 @@ public class TravelPlanningTest {
     @Test
     public void remainingBoardOffersStayRecommendedBeforePickingUpAcceptedTasks() {
         List<CourierTask> offers = List.of(courier(1, A, B, 1000), courier(2, A, C, 1000), courier(3, A, D, 1000));
-        RouteOptimizer optimizer = new RouteOptimizer(line(), context(false, true, List.of(), List.of()));
+        RouteOptimizer optimizer = new RouteOptimizer(line(), context(false, List.of(), List.of()));
         for (int acceptedCount = 1; acceptedCount <= offers.size(); acceptedCount++) {
             List<ActiveTask> held = offers.subList(0, acceptedCount).stream()
                     .map(task -> accepted(task))
@@ -54,7 +54,7 @@ public class TravelPlanningTest {
         for (BoatSize size : BoatSize.values()) {
             graph.setBoatSize(size);
             TravelContext travel = new TravelContext(
-                    1, Port.PRIFDDINAS, size, false, false, true, List.of(teleport(Port.ALDARIN, 0)), List.of());
+                    1, Port.PRIFDDINAS, size, false, false, List.of(teleport(Port.ALDARIN, 0)), List.of());
             CourierPlan plan = new CourierCyclePlanner(new RouteOptimizer(graph.detachedSnapshot(null), travel))
                     .plan(Port.PRIFDDINAS, null, List.of(), Map.of(Port.PRIFDDINAS, List.of(offer)), 99, 1, 8);
             assertTrue(plan.available);
@@ -67,7 +67,7 @@ public class TravelPlanningTest {
         CourierTask offer = new CourierTask(2, 2, "Return cargo", 1, B, 102, "Cargo", 3, 1000, D, A);
         List<ActiveTask> held = List.of(loaded(courier(1, C, A, 1000)));
         List<TravelMethod> methods = List.of(teleport(B, 0), teleport(A, 1));
-        TravelContext travel = context(false, true, methods, List.of());
+        TravelContext travel = context(false, methods, List.of());
         RoutePlan plan = new RouteOptimizer(graph(), travel).optimizeWithOffers(A, null, held, List.of(offer), 1, 1);
 
         assertTrue(plan.available);
@@ -77,41 +77,37 @@ public class TravelPlanningTest {
         assertEquals(A.navigationLocation, plan.legs.get(1).steps.get(0).points.get(0));
         assertEquals(TravelStep.Kind.SAIL, plan.legs.get(2).steps.get(0).kind);
 
-        RoutePlan withoutReturn = new RouteOptimizer(graph(), context(false, true, List.of(teleport(B, 0)), List.of()))
+        RoutePlan withoutReturn = new RouteOptimizer(graph(), context(false, List.of(teleport(B, 0)), List.of()))
                 .optimizeWithOffers(A, null, held, List.of(offer), 1, 1);
         assertTrue(withoutReturn.available);
         assertTrue(withoutReturn.legs.stream().allMatch(RouteLeg::sailingOnly));
     }
 
     @Test
-    public void summonOnlyRepositionsEmptyBoat() {
+    public void summonOnlyRepositionsBoatWithoutTaskCargo() {
         List<TravelMethod> methods = List.of(teleport(D, 0));
         TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
         CourierTask task = courier(1, D, A, 1000);
-        RoutePlan empty = new RouteOptimizer(graph(), context(false, true, methods, List.of(summon)))
+        RoutePlan empty = new RouteOptimizer(graph(), context(false, methods, List.of(summon)))
                 .optimize(A, List.of(accepted(task)));
         assertTrue(empty.available);
         assertEquals(
                 List.of(TravelStep.Kind.TELEPORT, TravelStep.Kind.SUMMON),
                 empty.legs.get(0).steps.stream().map(step -> step.kind).collect(Collectors.toList()));
 
-        RoutePlan partialCargo = new RouteOptimizer(graph(), context(false, true, methods, List.of(summon)))
+        RoutePlan partialCargo = new RouteOptimizer(graph(), context(false, methods, List.of(summon)))
                 .optimize(A, List.of(new ActiveTask(1, task.id, task, 1, 0)));
         assertTrue(partialCargo.legs.stream().allMatch(RouteLeg::sailingOnly));
     }
 
     @Test
-    public void carriedCratesAndUnknownHoldContentsExcludeTeleportRepositioning() {
+    public void carriedCratesExcludeTeleportRepositioning() {
         List<TravelMethod> methods = List.of(teleport(D, 0));
         TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
-        List<ActiveTask> held = List.of(accepted(courier(1, D, A, 1000)));
         CourierTask offer = new CourierTask(2, 2, "Round trip", 1, A, 102, "Cargo", 3, 1000, D, A);
-        RoutePlan carrying = new RouteOptimizer(graph(), context(true, true, methods, List.of(summon)))
+        RoutePlan carrying = new RouteOptimizer(graph(), context(true, methods, List.of(summon)))
                 .optimizeWithOffers(A, null, List.of(), List.of(offer), 1, 1);
-        RoutePlan unknownContents =
-                new RouteOptimizer(graph(), context(false, false, methods, List.of(summon))).optimize(A, held);
         assertTrue(carrying.legs.stream().allMatch(RouteLeg::sailingOnly));
-        assertTrue(unknownContents.legs.stream().allMatch(RouteLeg::sailingOnly));
     }
 
     @Test
@@ -119,7 +115,7 @@ public class TravelPlanningTest {
         CourierTask offer = new CourierTask(1, 1, "Local pickup", 1, B, 101, "Cargo", 3, 1000, B, C);
         TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
         RouteOptimizer optimizer =
-                new RouteOptimizer(graph(), context(false, true, List.of(teleport(A, 1)), List.of(summon)));
+                new RouteOptimizer(graph(), context(false, List.of(teleport(A, 1)), List.of(summon)));
         RoutePlan route = optimizer.optimizeWithOffers(B, null, List.of(), List.of(offer), 1, 1);
         HarbourmasterSnapshot acceptance =
                 new HarbourmasterSnapshot(true, route, false, 1, DockChecklist.at(B, List.of()), Map.of(), false);
@@ -143,7 +139,7 @@ public class TravelPlanningTest {
         CourierPlan sailing =
                 new CourierCyclePlanner(new RouteOptimizer(graph())).plan(A, null, List.of(), offers, 99, 1, 1);
         CourierPlan teleports = new CourierCyclePlanner(
-                        new RouteOptimizer(graph(), context(false, true, List.of(teleport(D, 0)), List.of(summon))))
+                        new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0)), List.of(summon))))
                 .plan(A, null, List.of(), offers, 99, 1, 1);
         assertEquals(List.of(ordinary), sailing.selectedOffers);
         assertEquals(List.of(roundTrip), teleports.selectedOffers);
@@ -153,7 +149,7 @@ public class TravelPlanningTest {
     public void deliveryAtThePlayersDockWaitsForTheLoadedBoatToReturn() {
         List<ActiveTask> tasks = List.of(loaded(courier(1, A, B, 1000)));
         RoutePlan route =
-                new RouteOptimizer(line(), context(false, true, List.of(teleport(A, 1)), List.of())).optimize(B, tasks);
+                new RouteOptimizer(line(), context(false, List.of(teleport(A, 1)), List.of())).optimize(B, tasks);
         HarbourmasterSnapshot snapshot =
                 new HarbourmasterSnapshot(true, route, false, 1, DockChecklist.at(B, tasks), Map.of(), false);
 
@@ -174,7 +170,7 @@ public class TravelPlanningTest {
         SailingRouteCache.load(BoatSize.SKIFF, RuneLiteAPI.GSON).applyTo(graph);
         graph.setBoatSize(BoatSize.SKIFF);
         WorldPoint position = new WorldPoint(2328, 2683, 0);
-        TravelContext travel = new TravelContext(1, null, BoatSize.SKIFF, true, false, true, List.of(), List.of());
+        TravelContext travel = new TravelContext(1, null, BoatSize.SKIFF, true, false, List.of(), List.of());
         RoutePlan route = new RouteOptimizer(graph, travel)
                 .optimize(null, position, List.of(loaded(courier(1, B, Port.DEEPFIN_POINT, 1000))), null);
 
@@ -183,9 +179,8 @@ public class TravelPlanningTest {
         assertEquals(Port.DEEPFIN_POINT, route.stops.get(0).port);
     }
 
-    private static TravelContext context(
-            boolean carrying, boolean safe, List<TravelMethod> methods, List<TravelMethod> summons) {
-        return new TravelContext(1, A, BoatSize.SLOOP, false, carrying, safe, methods, summons);
+    private static TravelContext context(boolean carrying, List<TravelMethod> methods, List<TravelMethod> summons) {
+        return new TravelContext(1, A, BoatSize.SLOOP, false, carrying, methods, summons);
     }
 
     private static TravelMethod teleport(Port port, int boat) {

@@ -195,7 +195,7 @@ final class TravelRoutePlanner {
                 result.add(new Journey(event.port, join(visit.player, event.port, back.leg, sailing)));
             }
         }
-        if (!loaded && travel.summonSafe && canLeave && visit.boat != event.port) {
+        if (!loaded && canLeave && visit.boat != event.port) {
             for (Journey outward : playerJourneys(visit.player, event.port, visit.boat)) {
                 for (TravelMethod summon : travel.summons) {
                     result.add(new Journey(

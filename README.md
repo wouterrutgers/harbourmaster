@@ -55,7 +55,7 @@ Enabled methods are assumed available whenever the route needs them. The plugin 
 
 Harbourmaster detects the teleport focus fitted to each boat automatically. A teleport focus allows summoning; a greater focus also allows teleporting to that boat. Enable the corresponding spell or tablet option in **Teleports and charter ships** as well.
 
-You can leave a loaded boat docked while collecting known offers at other ports, then return to it. Open your courier boat's cargo hold once so its contents can be checked before recommending a summon. The planner will not teleport while you or your crew carry crates. It skips summons if the hold contains courier crates, bounty items, shipwreck salvage, fish or filled fish crates. Other supplies, including fish offcuts and empty fish crates, can stay aboard.
+You can leave a loaded boat docked while collecting known offers at other ports, then return to it. The planner avoids teleports while you or your crew carry crates and avoids summoning the boat while task cargo is in transit. Harbourmaster does not check the contents of your cargo hold. Check what you could lose before confirming a summon.
 
 ## Screenshots
 

@@ -10,7 +10,6 @@ public final class TravelContext {
     public final BoatSize boatSize;
     public final boolean aboard;
     public final boolean carryingCargo;
-    public final boolean summonSafe;
     public final List<TravelMethod> methods;
     public final List<TravelMethod> summons;
 
@@ -20,7 +19,6 @@ public final class TravelContext {
             BoatSize boatSize,
             boolean aboard,
             boolean carryingCargo,
-            boolean summonSafe,
             List<TravelMethod> methods,
             List<TravelMethod> summons) {
         this.boat = boat;
@@ -28,7 +26,6 @@ public final class TravelContext {
         this.boatSize = boatSize;
         this.aboard = aboard;
         this.carryingCargo = carryingCargo;
-        this.summonSafe = summonSafe;
         this.methods = List.copyOf(methods);
         this.summons = List.copyOf(summons);
     }
@@ -44,13 +41,12 @@ public final class TravelContext {
                 && boatSize == context.boatSize
                 && aboard == context.aboard
                 && carryingCargo == context.carryingCargo
-                && summonSafe == context.summonSafe
                 && methods.equals(context.methods)
                 && summons.equals(context.summons);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(boat, boatPort, boatSize, aboard, carryingCargo, summonSafe, methods, summons);
+        return Objects.hash(boat, boatPort, boatSize, aboard, carryingCargo, methods, summons);
     }
 }

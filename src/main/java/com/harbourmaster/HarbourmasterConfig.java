@@ -258,7 +258,8 @@ public interface HarbourmasterConfig extends Config {
     @ConfigItem(
             keyName = "summonBoat",
             name = "Summon boat",
-            description = "Use the spell or tablet to summon your courier boat when fitted with either teleport focus.",
+            description =
+                    "Use the spell or tablet to summon your courier boat when fitted with either teleport focus. Check your cargo hold before summoning.",
             section = travel,
             position = 10)
     default boolean summonBoat() {

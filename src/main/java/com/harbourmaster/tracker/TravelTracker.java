@@ -2,7 +2,6 @@ package com.harbourmaster.tracker;
 
 import com.harbourmaster.HarbourmasterConfig;
 import com.harbourmaster.data.BoatSize;
-import com.harbourmaster.data.CargoHoldItems;
 import com.harbourmaster.data.CharterRoutes;
 import com.harbourmaster.data.SailingMoves;
 import com.harbourmaster.model.ActiveTask;
@@ -11,7 +10,6 @@ import com.harbourmaster.model.TravelContext;
 import com.harbourmaster.model.TravelMethod;
 import com.harbourmaster.model.TravelStep;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -71,26 +69,15 @@ public final class TravelTracker {
         VarbitID.SAILING_BOAT_4_TELEPORT_FOCUS,
         VarbitID.SAILING_BOAT_5_TELEPORT_FOCUS
     };
-    // The cargo hold interface reads the INVOTHER container.
-    private static final int OTHER_INVENTORY = 1 << 15;
-    private static final int[] HOLDS = {
-        InventoryID.SAILING_BOAT_1_CARGOHOLD,
-        InventoryID.SAILING_BOAT_2_CARGOHOLD,
-        InventoryID.SAILING_BOAT_3_CARGOHOLD,
-        InventoryID.SAILING_BOAT_4_CARGOHOLD,
-        InventoryID.SAILING_BOAT_5_CARGOHOLD
-    };
     private final Map<Integer, Port> docks = new HashMap<>();
     private final Map<Integer, Integer> savedBoatDocks = new HashMap<>();
     private final Map<Integer, Port> boatPorts = new HashMap<>();
-    private final Map<Integer, Boolean> safeHolds = new HashMap<>();
     private final Map<WorldPoint, Port> arrivals = new HashMap<>();
     private int courierBoat;
 
     public void clear() {
         savedBoatDocks.clear();
         boatPorts.clear();
-        safeHolds.clear();
         arrivals.clear();
         courierBoat = 0;
     }
@@ -174,12 +161,6 @@ public final class TravelTracker {
             if (client.getVarbitValue(OWNED[boat - 1]) == 0) {
                 continue;
             }
-            int inventory = HOLDS[boat - 1];
-            ItemContainer hold = client.getItemContainer(inventory);
-            ItemContainer openedHold = client.getItemContainer(inventory | OTHER_INVENTORY);
-            if (hold != null || openedHold != null) {
-                safeHolds.put(boat, safeToSummon(client, hold) && safeToSummon(client, openedHold));
-            }
             int savedDock = client.getVarbitValue(DOCK[boat - 1]);
             if (!Objects.equals(savedBoatDocks.put(boat, savedDock), savedDock)) {
                 boatPorts.put(boat, docks.get(savedDock));
@@ -237,14 +218,8 @@ public final class TravelTracker {
                         : null,
                 aboard && lastBoat == courierBoat,
                 carrying,
-                safeHolds.getOrDefault(courierBoat, false),
                 methods,
                 summons);
-    }
-
-    private static boolean safeToSummon(Client client, ItemContainer hold) {
-        return hold == null
-                || Arrays.stream(hold.getItems()).noneMatch(item -> CargoHoldItems.lostOnSummon(client, item));
     }
 
     public Port playerPort(Client client, PortTracker ports, TravelContext travel) {

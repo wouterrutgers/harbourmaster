@@ -217,15 +217,6 @@ public class HarbourmasterPluginTest {
                     Port.fromDatabaseRow((Integer) arguments[0]).ordinal()
                 };
             case "getItemContainer":
-                if (arguments[0].equals(InventoryID.SAILING_BOAT_1_CARGOHOLD)) {
-                    return ApiStub.of(ItemContainer.class, (operation, parameters) -> {
-                        assertEquals("getItems", operation);
-                        return new Item[0];
-                    });
-                }
-                if (arguments[0].equals(InventoryID.SAILING_BOAT_1_CARGOHOLD + 32768)) {
-                    return null;
-                }
                 assertEquals(InventoryID.WORN, arguments[0]);
                 return equipment;
             case "getVarbitValue":

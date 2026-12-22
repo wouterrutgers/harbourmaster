@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import net.runelite.api.Client;
 import net.runelite.api.Item;
-import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.gameval.DBTableID;
 import net.runelite.api.gameval.InventoryID;
@@ -67,16 +66,6 @@ public class TravelTrackerTest {
                             assertEquals("getItems", operation);
                             return items;
                         });
-            case "getItemDefinition":
-                int id = (int) arguments[0];
-                return ApiStub.of(ItemComposition.class, (operation, parameters) -> {
-                    assertEquals("getIntValue", operation);
-                    int param = (int) parameters[0];
-                    return (id == ItemID.CARGO_CRATE_FURS_ALDARIN && param == 2504)
-                                    || (id == ItemID.SAILING_ALBATROSS_BEAK && param == 2505)
-                            ? 1
-                            : 0;
-                });
             default:
                 throw new AssertionError(method);
         }
@@ -102,7 +91,7 @@ public class TravelTrackerTest {
                 arguments[0].equals(DBTableID.SailingBoatFacilityStats.Row.SAILING_BOAT_RUNE_KEEL_2X5_STATS) ? 800 : 100
             };
         });
-        TravelContext courier = new TravelContext(1, A, BoatSize.SLOOP, false, false, true, List.of(), List.of());
+        TravelContext courier = new TravelContext(1, A, BoatSize.SLOOP, false, false, List.of(), List.of());
 
         assertEquals(8, tracker.damageReduction(boats, courier, courier.boatSize));
         assertEquals(1, tracker.damageReduction(boats, null, BoatSize.SLOOP));
@@ -116,7 +105,6 @@ public class TravelTrackerTest {
         varbits.put(VarbitID.SAILING_BOAT_1_PORT, A.ordinal());
         varbits.put(VarbitID.SAILING_BOAT_1_TELEPORT_FOCUS, 1);
         varbits.put(VarbitID.SPELLBOOK, 2);
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
         List<ActiveTask> tasks = List.of(accepted(courier(1, Port.ALDARIN, A, 1000)));
 
         teleportsEnabled = true;
@@ -130,7 +118,7 @@ public class TravelTrackerTest {
     }
 
     @Test
-    public void enabledAmuletStillRequiresKnownBoatContentsBeforeSummoning() {
+    public void enabledAmuletAllowsSummoningWithoutOpeningTheHold() {
         varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
         varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
         varbits.put(VarbitID.SAILING_BOAT_1_PORT, A.ordinal());
@@ -138,31 +126,7 @@ public class TravelTrackerTest {
         teleportsEnabled = true;
         List<ActiveTask> tasks = List.of(accepted(courier(1, Port.DEEPFIN_POINT, A, 1000)));
 
-        assertFalse(usesSummon(plan(A, tasks)));
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
         assertTrue(usesSummon(plan(A, tasks)));
-        int openedHold = InventoryID.SAILING_BOAT_1_CARGOHOLD + 32768;
-        containers.clear();
-        containers.put(openedHold, new Item[] {
-            new Item(ItemID.STAFF_OF_AIR, 1),
-            new Item(ItemID.SAILING_FINE_FISH_OFFCUTS, 5),
-            new Item(ItemID.FISH_CRATE_EMPTY, 1)
-        });
-        tracker.clear();
-        assertTrue(usesSummon(plan(A, tasks)));
-
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
-        for (int id : new int[] {
-            ItemID.CARGO_CRATE_FURS_ALDARIN,
-            ItemID.SAILING_ALBATROSS_BEAK,
-            ItemID.SAILING_SMALL_SHIPWRECK_SALVAGE,
-            ItemID.RAW_MARLIN,
-            ItemID.FISH_CRATE_MARLIN_VAR,
-            ItemID.SHARK
-        }) {
-            containers.put(openedHold, new Item[] {new Item(ItemID.STAFF_OF_AIR, 1), new Item(id, 1)});
-            assertFalse("Unsafe summon with item " + id, usesSummon(plan(A, tasks)));
-        }
     }
 
     @Test
@@ -174,7 +138,6 @@ public class TravelTrackerTest {
         varbits.put(VarbitID.SAILING_BOAT_2_OWNED, 1);
         varbits.put(VarbitID.SAILING_BOAT_2_PORT, B.ordinal());
         varbits.put(VarbitID.SAILING_BOAT_2_TELEPORT_FOCUS, 2);
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
         List<ActiveTask> pickup = List.of(accepted(courier(1, Port.ALDARIN, A, 1000)));
 
         varbits.put(VarbitID.SAILING_BOAT_1_TELEPORT_FOCUS, 0);
@@ -202,7 +165,6 @@ public class TravelTrackerTest {
         varbits.put(VarbitID.SAILING_BOAT_5_OWNED, 1);
         varbits.put(VarbitID.SAILING_BOAT_5_PORT, D.ordinal());
         varbits.put(VarbitID.SAILING_BOAT_5_TELEPORT_FOCUS, 2);
-        containers.put(InventoryID.SAILING_BOAT_1_CARGOHOLD, new Item[0]);
 
         RoutePlan route = plan(A, List.of(accepted(courier(1, D, A, 1000))));
 
