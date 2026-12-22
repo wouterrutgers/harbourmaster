@@ -6,6 +6,8 @@ import net.runelite.client.config.Config;
 import net.runelite.client.config.ConfigGroup;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.config.ConfigSection;
+import net.runelite.client.config.Range;
+import net.runelite.client.config.Units;
 
 @ConfigGroup("harbourmaster")
 public interface HarbourmasterConfig extends Config {
@@ -126,13 +128,25 @@ public interface HarbourmasterConfig extends Config {
         return false;
     }
 
+    @Range(min = 1)
+    @Units(Units.SECONDS)
+    @ConfigItem(
+            keyName = "guidanceTimeout",
+            name = "Guidance timeout",
+            description = "How long to keep guidance visible after your last task ends or you close a noticeboard.",
+            section = route,
+            position = 7)
+    default int guidanceTimeout() {
+        return 180;
+    }
+
     @Alpha
     @ConfigItem(
             keyName = "activeRouteColor",
             name = "Active route colour",
             description = "Colour of the current sailing leg.",
             section = route,
-            position = 7)
+            position = 8)
     default Color activeRouteColor() {
         return new Color(70, 225, 175);
     }
@@ -143,7 +157,7 @@ public interface HarbourmasterConfig extends Config {
             name = "Future route colour",
             description = "Colour of future sailing legs.",
             section = route,
-            position = 8)
+            position = 9)
     default Color futureRouteColor() {
         return new Color(120, 145, 165, 130);
     }

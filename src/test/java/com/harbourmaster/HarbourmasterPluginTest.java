@@ -1134,13 +1134,13 @@ public class HarbourmasterPluginTest {
         assertEquals(B, plugin.getSnapshot().nextPort());
 
         location = location.dx(-50);
-        tickAt(60);
+        tickAt(180);
         assertTrue(plugin.isGuidanceActive());
-        tickAt(61);
+        tickAt(181);
         assertFalse(plugin.isGuidanceActive());
 
         location = location.dx(-50);
-        tickAt(62);
+        tickAt(182);
         assertFalse(plugin.isGuidanceActive());
     }
 
@@ -1173,14 +1173,14 @@ public class HarbourmasterPluginTest {
         assertEquals(DockGuidance.CLAIM_REWARDS, plugin.getDockGuidance());
         varbits.put(TaskVarbits.IDS[0], 0);
         tickAt(1001);
-        tickAt(1060);
+        tickAt(1180);
         assertTrue(plugin.isGuidanceActive());
-        tickAt(1061);
+        tickAt(1181);
         assertFalse(plugin.isGuidanceActive());
     }
 
     @Test
-    public void browsingANoticeboardActivatesGuidanceThroughDetailsAndUntilAMinuteAfterClosing()
+    public void browsingANoticeboardActivatesGuidanceThroughDetailsAndUntilThreeMinutesAfterClosing()
             throws ReflectiveOperationException {
         dock();
         tickAt(0);
@@ -1191,25 +1191,25 @@ public class HarbourmasterPluginTest {
         assertTrue(plugin.isGuidanceActive());
         plugin.getNoticeboard().beginOpeningDetails(boardEntry);
         boardOpen = false;
-        tickAt(70);
+        tickAt(190);
         assertTrue(plugin.isGuidanceActive());
         detailsOpen = true;
-        tickAt(130);
+        tickAt(370);
         assertTrue(plugin.isGuidanceActive());
 
         detailsOpen = false;
-        tickAt(131);
-        tickAt(190);
+        tickAt(371);
+        tickAt(550);
         assertTrue(plugin.isGuidanceActive());
-        tickAt(191);
+        tickAt(551);
         assertFalse(plugin.isGuidanceActive());
 
         boardOpen = true;
-        tickAt(200);
+        tickAt(580);
         boardOpen = false;
         varbits.put(TaskVarbits.IDS[0], task.id);
-        tickAt(201);
-        tickAt(261);
+        tickAt(581);
+        tickAt(761);
         assertTrue(plugin.isGuidanceActive());
     }
 

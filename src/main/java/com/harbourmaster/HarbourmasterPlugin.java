@@ -384,6 +384,7 @@ public class HarbourmasterPlugin extends Plugin {
         guidanceActive = guidanceActivity.update(
                         !held.isEmpty() && atBoatOrDock,
                         noticeboard.isOpen() || noticeboard.isDetailsOpen() || noticeboard.isOpeningDetails(),
+                        config.guidanceTimeout(),
                         clock.instant())
                 && (travelContext != null || atBoatOrDock);
         int completedTasks = client.getVarbitValue(VarbitID.PORT_TASKS_COMPLETED_TODAY);
