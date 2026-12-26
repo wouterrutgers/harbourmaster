@@ -55,24 +55,24 @@ public class PlannerBenchmark {
                 OFFERS.subList(0, count).stream().collect(Collectors.groupingBy(task -> task.board));
         int warmup = Integer.getInteger("warmup", 20);
         int samples = Integer.getInteger("samples", 100);
+        assertTrue(warmup > 0 && samples > 0);
+        assertTrue(ALLOCATIONS.isThreadAllocatedMemoryEnabled());
         long[] times = new long[samples];
         long bytes = 0;
         long thread = Thread.currentThread().getId();
         String result = null;
-        assertTrue(warmup > 0 && samples > 0);
-        long warmUntil = System.nanoTime() + 1_000_000_000L;
-        for (int i = -warmup; i < samples; i++) {
-            if (i == 0 && System.nanoTime() < warmUntil) {
-                i = -1;
-            }
+        long warmUntil = System.nanoTime() + 2_000_000_000L;
+        int measured = 0;
+        for (int i = 0; measured < samples; i++) {
+            boolean warmed = i >= warmup && System.nanoTime() >= warmUntil;
             PortGraph snapshot = graph.detachedSnapshot(null);
             long before = ALLOCATIONS.getThreadAllocatedBytes(thread);
             long start = System.nanoTime();
             CourierPlan plan = new CourierCyclePlanner(new RouteOptimizer(snapshot, travel))
                     .plan(PORT_SARIM, null, List.of(), offers, 99, slots, reset);
             long elapsed = System.nanoTime() - start;
-            if (i >= 0) {
-                times[i] = elapsed;
+            if (warmed) {
+                times[measured++] = elapsed;
                 bytes += ALLOCATIONS.getThreadAllocatedBytes(thread) - before;
             }
             assertTrue(plan.available);

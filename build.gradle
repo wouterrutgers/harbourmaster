@@ -100,7 +100,7 @@ java {
 }
 
 tasks.named('test') {
-    exclude '**/PlannerBenchmark.class'
+    exclude '**/PlannerBenchmark.class', '**/PlannerParity.class'
     systemProperty 'java.awt.headless', 'true'
 }
 
@@ -149,4 +149,14 @@ tasks.register('plannerBenchmark', Test) {
     if (project.hasProperty('profilePlanner')) {
         jvmArgs "-XX:StartFlightRecording=settings=profile,filename=${layout.buildDirectory.get()}/planner.jfr"
     }
+}
+
+tasks.register('plannerParity', Test) {
+    group = 'verification'
+    description = 'Write deterministic routes for comparison with another revision.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/PlannerParity.class'
+    systemProperty 'java.awt.headless', 'true'
+    outputs.file(layout.buildDirectory.file('planner-routes.txt'))
 }
