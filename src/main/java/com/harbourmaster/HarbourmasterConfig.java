@@ -290,6 +290,28 @@ public interface HarbourmasterConfig extends Config {
         return false;
     }
 
+    @ConfigItem(
+            keyName = "highlightCharterCrew",
+            name = "Highlight charter crew and map",
+            description =
+                    "Highlight Trader Crewmembers and the charter destination on the map and list when the current route recommends chartering.",
+            section = travel,
+            position = 12)
+    default boolean highlightCharterCrew() {
+        return true;
+    }
+
+    @ConfigItem(
+            keyName = "swapCharterMenu",
+            name = "Swap charter menu option",
+            description =
+                    "Prioritise a matching \"Charter to <port>\" option, or \"Charter\", as left-click on Trader Crewmembers when the route recommends chartering.",
+            section = travel,
+            position = 13)
+    default boolean swapCharterMenu() {
+        return true;
+    }
+
     @ConfigSection(name = "Dock", description = "Dock settings", position = 3)
     String dock = "dock";
 

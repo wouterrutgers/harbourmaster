@@ -42,10 +42,7 @@ public final class RouteStatusOverlay extends OverlayPanel {
             line(guidance.instruction, guidance.unload ? config.unloadColor() : config.loadColor());
             line(guidance.detail, Color.WHITE);
         } else if (config.showRouteOverlay() && state.currentLeg != null && !state.currentLeg.sailingOnly()) {
-            int next = state.currentLeg.steps.get(0).kind == TravelStep.Kind.SAIL
-                            && state.currentLeg.steps.get(0).points.size() == 1
-                    ? 1
-                    : 0;
+            int next = state.currentLeg.nextStepIndex();
             TravelStep step = state.currentLeg.steps.get(next);
             title("Travel to " + state.nextPort().name, config.activeRouteColor());
             if (state.dock.port == null
