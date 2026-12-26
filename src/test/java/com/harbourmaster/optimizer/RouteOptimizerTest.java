@@ -103,6 +103,21 @@ public class RouteOptimizerTest {
     }
 
     @Test
+    public void reusedSearchDoesNotKeepBlockedStartsOrOldSlotRules() {
+        CourierTask first = courier(1, B, D, 100);
+        CourierTask second = courier(2, C, E, 100);
+        List<ActiveTask> held = List.of(accepted(first), accepted(second));
+        assertTrue(optimizer.optimize(A, held).available);
+        assertFalse(optimizer.optimize(A, null, held, E).available);
+        assertEquals(C, optimizer.optimize(A, null, held, C).stops.get(0).port);
+
+        List<CourierTask> offers = List.of(first, second);
+        assertTrue(optimizer.optimizeWithOffers(A, null, List.of(), offers, 2, 1).available);
+        assertFalse(optimizer.optimizeWithOffers(A, null, List.of(), offers, 1, 1).available);
+        assertTrue(optimizer.optimizeWithOffers(A, null, List.of(), offers, 1, 2).available);
+    }
+
+    @Test
     public void optimumAgreesWithIndependentExhaustiveSearch() {
         Random random = new Random(20260921);
         Port[] ports = {A, B, C, D, E};

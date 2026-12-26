@@ -16,6 +16,7 @@ import net.runelite.api.coords.WorldPoint;
 
 public final class PortGraph {
     public static final int ROUTE_FOLLOW_DISTANCE = 4;
+    private static final int PORT_COUNT = Port.values().length;
     private SailingRouter router;
     private SailingMoves moves;
     private final boolean background;
@@ -522,7 +523,7 @@ public final class PortGraph {
     }
 
     static int routeKey(Port from, Port to) {
-        return from.ordinal() * Port.values().length + to.ordinal();
+        return from.ordinal() * PORT_COUNT + to.ordinal();
     }
 
     private static final class PositionRouteKey {
