@@ -10,7 +10,6 @@ import com.harbourmaster.model.RoutePlan;
 import com.harbourmaster.model.RouteStop;
 import com.harbourmaster.model.TravelContext;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
@@ -20,6 +19,9 @@ public final class RouteOptimizer {
     private static final double EPSILON = 0.0000001;
     private final PortGraph graph;
     private final TravelRoutePlanner travelPlanner;
+    private RouteStates states;
+    private double[] times = new double[0];
+    private int[] parents = new int[0];
 
     public RouteOptimizer(PortGraph graph) {
         this(graph, null);
@@ -35,7 +37,7 @@ public final class RouteOptimizer {
     }
 
     public RoutePlan optimize(Port start, WorldPoint boatPosition, List<ActiveTask> tasks, Port firstStop) {
-        return plan(start, boatPosition, tasks, List.of(), 0, 0, firstStop);
+        return plan(start, boatPosition, tasks, List.of(), 0, 0, firstStop, Double.POSITIVE_INFINITY);
     }
 
     public RoutePlan optimizeWithOffers(
@@ -45,7 +47,19 @@ public final class RouteOptimizer {
             List<CourierTask> offers,
             int freeSlots,
             int tasksUntilReset) {
-        return plan(start, boatPosition, held, offers, freeSlots, tasksUntilReset, null);
+        return optimizeWithOffers(
+                start, boatPosition, held, offers, freeSlots, tasksUntilReset, Double.POSITIVE_INFINITY);
+    }
+
+    RoutePlan optimizeWithOffers(
+            Port start,
+            WorldPoint boatPosition,
+            List<ActiveTask> held,
+            List<CourierTask> offers,
+            int freeSlots,
+            int tasksUntilReset,
+            double budget) {
+        return plan(start, boatPosition, held, offers, freeSlots, tasksUntilReset, null, budget);
     }
 
     private RoutePlan plan(
@@ -55,15 +69,20 @@ public final class RouteOptimizer {
             List<CourierTask> offers,
             int freeSlots,
             int tasksUntilReset,
-            Port firstStop) {
+            Port firstStop,
+            double budget) {
         List<RouteEvent> events = new ArrayList<>();
         List<Integer> taskLengths = new ArrayList<>();
+        int initialCargo = 0;
         for (ActiveTask active : held) {
             if (active.definition == null) {
                 return RoutePlan.unavailable("Unrecognized active task " + active.taskId);
             }
             if (active.isFinished()) {
                 continue;
+            }
+            if (active.carried() > 0) {
+                initialCargo |= 1 << events.size();
             }
             CourierTask task = active.definition;
             if (active.pickupRemaining() > 0) {
@@ -80,21 +99,22 @@ public final class RouteOptimizer {
             events.add(new RouteEvent(-1, task, RouteEvent.Action.DELIVER, task.delivery, task.quantity));
             taskLengths.add(3);
         }
-        if (travelPlanner != null) {
-            return travelPlanner.plan(
-                    start, boatPosition, held, events, taskLengths, firstStop, freeSlots, tasksUntilReset);
+        if (states == null || !states.matches(taskLengths, freeSlots, tasksUntilReset, initialCargo)) {
+            states = new RouteStates(taskLengths, freeSlots, tasksUntilReset, initialCargo);
         }
-        return optimize(start, boatPosition, events, taskLengths, firstStop, freeSlots, tasksUntilReset);
+        if (travelPlanner != null) {
+            return travelPlanner.plan(start, boatPosition, events, states, firstStop, budget);
+        }
+        return optimize(start, boatPosition, events, states, firstStop, budget);
     }
 
     private RoutePlan optimize(
             Port start,
             WorldPoint boatPosition,
             List<RouteEvent> events,
-            List<Integer> taskLengths,
+            RouteStates states,
             Port firstStop,
-            int freeSlots,
-            int tasksUntilReset) {
+            double budget) {
         if (Thread.currentThread().isInterrupted()) {
             throw new CancellationException("Courier plan cancelled");
         }
@@ -105,82 +125,54 @@ public final class RouteOptimizer {
             return RoutePlan.unavailable("Visit a known port to establish the route start");
         }
         int count = events.size();
-        int[] increments = new int[count];
-        int[] offsets = new int[taskLengths.size()];
-        int stateCount = 1;
-        int offset = 0;
-        for (int task = 0; task < taskLengths.size(); task++) {
-            offsets[task] = offset;
-            int length = taskLengths.get(task);
-            Arrays.fill(increments, offset, offset + length, stateCount);
-            stateCount *= length + 1;
-            offset += length;
-        }
-        RouteLeg[][] journeys = new RouteLeg[count + 1][count];
+        int positions = count + 1;
+        double[][] journeys = new double[count][positions];
         for (int destination = 0; destination < count; destination++) {
-            journeys[count][destination] = journey(start, boatPosition, events.get(destination).port);
+            Port port = events.get(destination).port;
+            RouteLeg approach = journey(start, boatPosition, port);
+            journeys[destination][count] = approach == null ? Double.POSITIVE_INFINITY : approach.travelTicks();
             for (int origin = 0; origin < count; origin++) {
-                journeys[origin][destination] = graph.route(events.get(origin).port, events.get(destination).port)
-                        .orElse(null);
+                RouteLeg leg = graph.route(events.get(origin).port, port).orElse(null);
+                journeys[destination][origin] = leg == null ? Double.POSITIVE_INFINITY : leg.travelTicks();
             }
         }
-        int positions = count + 1;
-        double[] times = new double[stateCount * positions];
-        int[] parents = new int[times.length];
-        Arrays.fill(times, Double.POSITIVE_INFINITY);
-        Arrays.fill(parents, -1);
+        int complete = states.next.length - 1;
+        // Every reachable cell is overwritten before it is read, except the starting sentinel.
+        int cells = states.next.length * positions;
+        if (times.length < cells) {
+            times = new double[cells];
+            parents = new int[cells];
+        }
         times[count] = 0;
-        for (int state = 0; state < stateCount; state++) {
+        for (int state = 0; state < complete; state++) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Courier plan cancelled");
             }
-            int completedTasks = 0;
-            int availableSlots = freeSlots;
-            for (int task = 0; task < taskLengths.size(); task++) {
-                int progress = state / increments[offsets[task]] % (taskLengths.get(task) + 1);
-                if (progress == taskLengths.get(task)) {
-                    completedTasks++;
-                    availableSlots++;
-                }
-                if (progress > 0 && events.get(offsets[task]).action == RouteEvent.Action.ACCEPT) {
-                    availableSlots--;
-                }
-            }
-            for (int task = 0; task < taskLengths.size(); task++) {
-                int progress = state / increments[offsets[task]] % (taskLengths.get(task) + 1);
-                if (progress == taskLengths.get(task)) {
-                    continue;
-                }
-                int next = offsets[task] + progress;
-                RouteEvent event = events.get(next);
-                if (event.action == RouteEvent.Action.ACCEPT
-                        && (availableSlots == 0 || completedTasks >= tasksUntilReset)) {
-                    continue;
-                }
-                if (state == 0 && firstStop != null && event.port != firstStop) {
-                    continue;
-                }
-                int combined = (state + increments[next]) * positions + next;
-                for (int previous = 0; previous < positions; previous++) {
-                    double elapsed = times[state * positions + previous];
-                    RouteLeg journey = journeys[previous][next];
-                    if (!Double.isFinite(elapsed) || journey == null) {
-                        continue;
-                    }
-                    double time = elapsed + CourierTimeModel.travelTicks(journey);
-                    if (time < times[combined] - EPSILON) {
-                        times[combined] = time;
-                        parents[combined] = previous;
+            for (int moves = states.next[state]; moves != 0; moves &= moves - 1) {
+                int next = Integer.numberOfTrailingZeros(moves);
+                int combined = (state + states.increments[next]) * positions + next;
+                double best = Double.POSITIVE_INFINITY;
+                int parent = -1;
+                if (state != 0 || firstStop == null || events.get(next).port == firstStop) {
+                    for (int mask = states.previous[state]; mask != 0; mask &= mask - 1) {
+                        int previous = Integer.numberOfTrailingZeros(mask);
+                        double time = times[state * positions + previous] + journeys[next][previous];
+                        if (time < best - EPSILON) {
+                            best = time;
+                            parent = previous;
+                        }
                     }
                 }
+                // Only this state can reach the combined state by performing this event.
+                times[combined] = best <= budget ? best : Double.POSITIVE_INFINITY;
+                parents[combined] = parent;
             }
         }
-        int complete = stateCount - 1;
         int last = -1;
-        for (int event = 0; event < count; event++) {
-            if (Double.isFinite(times[complete * positions + event])
-                    && (last < 0
-                            || times[complete * positions + event] < times[complete * positions + last] - EPSILON)) {
+        for (int mask = states.previous[complete]; mask != 0; mask &= mask - 1) {
+            int event = Integer.numberOfTrailingZeros(mask);
+            double time = times[complete * positions + event];
+            if (Double.isFinite(time) && (last < 0 || time < times[complete * positions + last] - EPSILON)) {
                 last = event;
             }
         }
@@ -192,7 +184,7 @@ public final class RouteOptimizer {
         for (int state = complete; state > 0; ) {
             ordered.add(events.get(last));
             int parent = parents[state * positions + last];
-            state -= increments[last];
+            state -= states.increments[last];
             last = parent;
         }
         Collections.reverse(ordered);

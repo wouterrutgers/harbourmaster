@@ -28,6 +28,13 @@ public final class CourierTimeModel {
         return ticks <= 0 ? 0 : (earnedExperience + experience) * TICKS_PER_HOUR / ticks;
     }
 
+    // Include a tick of slack so rounding cannot exclude an equal-rate plan.
+    double travelBudget(double minimumRate, int experience, int events) {
+        return minimumRate <= 0
+                ? Double.POSITIVE_INFINITY
+                : (earnedExperience + experience) * TICKS_PER_HOUR / minimumRate - elapsedTicks - events + 1;
+    }
+
     static double travelTicks(RouteLeg leg) {
         return leg.travelTicks();
     }

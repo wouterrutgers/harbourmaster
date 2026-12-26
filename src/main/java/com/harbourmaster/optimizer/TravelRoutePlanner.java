@@ -1,7 +1,6 @@
 package com.harbourmaster.optimizer;
 
 import com.harbourmaster.data.PortGraph;
-import com.harbourmaster.model.ActiveTask;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RouteLeg;
@@ -20,10 +19,12 @@ import java.util.concurrent.CancellationException;
 import net.runelite.api.coords.WorldPoint;
 
 final class TravelRoutePlanner {
+    private static final int PORT_COUNT = Port.values().length;
     private final PortGraph graph;
     private final TravelContext travel;
     private final Map<List<Port>, List<Journey>> playerRoutes = new HashMap<>();
-    private final Map<List<Object>, List<Journey>> cachedJourneys = new HashMap<>();
+    private final Journey[][][] cachedJourneys = new Journey[PORT_COUNT * PORT_COUNT][][];
+    private final Map<List<Object>, Journey[]> initialJourneys = new HashMap<>();
 
     TravelRoutePlanner(PortGraph graph, TravelContext travel) {
         this.graph = graph;
@@ -33,90 +34,50 @@ final class TravelRoutePlanner {
     RoutePlan plan(
             Port start,
             WorldPoint boatPosition,
-            List<ActiveTask> held,
             List<RouteEvent> events,
-            List<Integer> taskLengths,
+            RouteStates progress,
             Port firstStop,
-            int freeSlots,
-            int tasksUntilReset) {
+            double budget) {
         if (travel.boat == 0 || boatPosition == null && (start == null || travel.boatPort == null)) {
             return RoutePlan.unavailable("Board your courier boat to establish its location");
         }
         if (events.isEmpty()) {
             return RoutePlan.empty();
         }
-        held = held.stream().filter(task -> !task.isFinished()).collect(java.util.stream.Collectors.toList());
-        int[] offsets = new int[taskLengths.size()];
-        int[] increments = new int[taskLengths.size()];
-        int stateCount = 1;
-        int offset = 0;
-        for (int task = 0; task < taskLengths.size(); task++) {
-            offsets[task] = offset;
-            increments[task] = stateCount;
-            offset += taskLengths.get(task);
-            stateCount *= taskLengths.get(task) + 1;
-        }
-        Map<Integer, List<Visit>> states = new HashMap<>();
-        states.put(0, new ArrayList<>(List.of(new Visit(start, travel.boatPort, 0, null, null, null))));
+        int stateCount = progress.next.length;
+        Visit[] states = new Visit[stateCount];
+        states[0] = new Visit(start, travel.boatPort, 0, null, null, null);
         for (int state = 0; state < stateCount - 1; state++) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new CancellationException("Courier plan cancelled");
             }
-            List<Visit> visits = states.remove(state);
+            Visit visits = states[state];
             if (visits == null) {
                 continue;
             }
-            int slots = freeSlots;
-            int completed = 0;
-            boolean loaded = false;
-            int heldIndex = 0;
-            for (int task = 0; task < taskLengths.size(); task++) {
-                int progress = state / increments[task] % (taskLengths.get(task) + 1);
-                boolean offer = events.get(offsets[task]).action == RouteEvent.Action.ACCEPT;
-                if (progress == taskLengths.get(task)) {
-                    slots++;
-                    completed++;
-                } else if (offer) {
-                    loaded |= progress == 2;
-                } else {
-                    loaded |= progress > 0 || held.get(heldIndex).carried() > 0;
-                }
-                if (!offer) {
-                    heldIndex++;
-                }
-                if (offer && progress > 0) {
-                    slots--;
-                }
-            }
-            for (int task = 0; task < taskLengths.size(); task++) {
-                int progress = state / increments[task] % (taskLengths.get(task) + 1);
-                if (progress == taskLengths.get(task)) {
+            for (int moves = progress.next[state]; moves != 0; moves &= moves - 1) {
+                int index = Integer.numberOfTrailingZeros(moves);
+                RouteEvent event = events.get(index);
+                if (state == 0 && firstStop != null && event.port != firstStop) {
                     continue;
                 }
-                RouteEvent event = events.get(offsets[task] + progress);
-                if (event.action == RouteEvent.Action.ACCEPT && (slots == 0 || completed >= tasksUntilReset)
-                        || state == 0 && firstStop != null && event.port != firstStop) {
-                    continue;
-                }
-                List<Visit> next = states.computeIfAbsent(state + increments[task], ignored -> new ArrayList<>());
-                for (Visit visit : visits) {
-                    for (Journey journey : journeys(visit, event, loaded, state == 0, boatPosition)) {
-                        add(
-                                next,
-                                new Visit(
-                                        event.port,
-                                        journey.boat,
-                                        visit.ticks + journey.leg.travelTicks(),
-                                        visit,
-                                        event,
-                                        journey.leg));
+                int next = state + progress.increments[index];
+                for (Visit visit = visits; visit != null; visit = visit.next) {
+                    for (Journey journey : journeys(visit, event, progress.loaded[state], state == 0, boatPosition)) {
+                        double ticks = visit.ticks + journey.leg.travelTicks();
+                        if (ticks <= budget) {
+                            add(states, next, visit, event, journey, ticks);
+                        }
                     }
                 }
             }
         }
-        Visit best = states.getOrDefault(stateCount - 1, List.of()).stream()
-                .min(java.util.Comparator.comparingDouble(visit -> visit.ticks))
-                .orElse(null);
+        Visit best = null;
+        for (Visit visit = states[stateCount - 1]; visit != null; visit = visit.next) {
+            if (best == null || visit.ticks < best.ticks) {
+                best = visit;
+            }
+        }
         if (best == null) {
             return RoutePlan.unavailable("No complete route with your enabled travel methods");
         }
@@ -150,18 +111,27 @@ final class TravelRoutePlanner {
                 true, "", legs.stream().mapToDouble(leg -> leg.distance).sum(), legs, stops);
     }
 
-    private List<Journey> journeys(
+    private Journey[] journeys(
             Visit visit, RouteEvent event, boolean loaded, boolean initial, WorldPoint boatPosition) {
-        return cachedJourneys.computeIfAbsent(
-                Arrays.asList(
-                        visit.player,
-                        visit.boat,
-                        event.port,
-                        event.action == RouteEvent.Action.ACCEPT,
-                        loaded,
-                        initial,
-                        boatPosition),
-                ignored -> findJourneys(visit, event, loaded, initial, boatPosition));
+        boolean accept = event.action == RouteEvent.Action.ACCEPT;
+        if (visit.player == null || visit.boat == null) {
+            return initialJourneys.computeIfAbsent(
+                    Arrays.asList(visit.player, visit.boat, event.port, accept, loaded, initial, boatPosition),
+                    ignored -> findJourneys(visit, event, loaded, initial, boatPosition)
+                            .toArray(new Journey[0]));
+        }
+        // Once docked, only the two ports, destination and cargo rules affect the choices.
+        int origin = visit.player.ordinal() * PORT_COUNT + visit.boat.ordinal();
+        Journey[][] routes = cachedJourneys[origin];
+        if (routes == null) {
+            cachedJourneys[origin] = routes = new Journey[4 * PORT_COUNT][];
+        }
+        int destination = event.port.ordinal() * 4 + (accept ? 2 : 0) + (loaded ? 1 : 0);
+        if (routes[destination] == null) {
+            routes[destination] =
+                    findJourneys(visit, event, loaded, initial, boatPosition).toArray(new Journey[0]);
+        }
+        return routes[destination];
     }
 
     private List<Journey> findJourneys(
@@ -221,9 +191,8 @@ final class TravelRoutePlanner {
             if (destination == null || method.origin != null && method.origin != from) {
                 continue;
             }
-            RouteLeg first = method.leg(from, destination);
             if (destination == to) {
-                result.add(new Journey(boat, first));
+                result.add(new Journey(boat, method.leg(from, destination)));
                 continue;
             }
             if (method.kind != TravelStep.Kind.TELEPORT) {
@@ -236,7 +205,8 @@ final class TravelRoutePlanner {
                         || charter.destination != to) {
                     continue;
                 }
-                result.add(new Journey(boat, join(from, to, first, charter.leg(destination, to))));
+                result.add(
+                        new Journey(boat, join(from, to, method.leg(from, destination), charter.leg(destination, to))));
             }
         }
         return result.stream()
@@ -245,14 +215,30 @@ final class TravelRoutePlanner {
                 .orElse(List.of());
     }
 
-    private static void add(List<Visit> visits, Visit candidate) {
-        for (Visit visit : visits) {
-            if (visit.player == candidate.player && visit.boat == candidate.boat && visit.ticks <= candidate.ticks) {
-                return;
+    private static void add(
+            Visit[] states, int state, Visit previous, RouteEvent event, Journey journey, double ticks) {
+        Visit tail = null;
+        for (Visit visit = states[state]; visit != null; visit = visit.next) {
+            if (visit.player == event.port && visit.boat == journey.boat) {
+                if (visit.ticks <= ticks) {
+                    return;
+                }
+                // Append improvements at the end to preserve the tie order of later visits.
+                if (tail == null) {
+                    states[state] = visit.next;
+                } else {
+                    tail.next = visit.next;
+                }
+            } else {
+                tail = visit;
             }
         }
-        visits.removeIf(visit -> visit.player == candidate.player && visit.boat == candidate.boat);
-        visits.add(candidate);
+        Visit candidate = new Visit(event.port, journey.boat, ticks, previous, event, journey.leg);
+        if (tail == null) {
+            states[state] = candidate;
+        } else {
+            tail.next = candidate;
+        }
     }
 
     private static RouteLeg empty(Port port) {
@@ -285,6 +271,7 @@ final class TravelRoutePlanner {
         final Port boat;
         final double ticks;
         final Visit previous;
+        Visit next;
         final RouteEvent event;
         final RouteLeg leg;
 

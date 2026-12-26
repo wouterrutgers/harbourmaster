@@ -101,6 +101,23 @@ public class TravelPlanningTest {
     }
 
     @Test
+    public void partialCargoChangesSummoningEvenWhenTheEventsStayTheSame() {
+        TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
+        RouteOptimizer optimizer =
+                new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0)), List.of(summon)));
+        CourierTask task = courier(1, D, A, 1000);
+        for (int taken : List.of(0, 1, 0)) {
+            RoutePlan route = optimizer.optimize(A, List.of(new ActiveTask(1, task.id, task, taken, 0)));
+            assertTrue(route.available);
+            assertEquals(
+                    taken == 0,
+                    route.legs.stream()
+                            .flatMap(leg -> leg.steps.stream())
+                            .anyMatch(step -> step.kind == TravelStep.Kind.SUMMON));
+        }
+    }
+
+    @Test
     public void carriedCratesExcludeTeleportRepositioning() {
         List<TravelMethod> methods = List.of(teleport(D, 0));
         TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);

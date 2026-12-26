@@ -133,6 +133,20 @@ public class CourierCyclePlannerTest {
     }
 
     @Test
+    public void equalRatesKeepHigherExperienceAndStableOrderAcrossTheResetBoundary() {
+        List<CourierTask> offers = new ArrayList<>();
+        for (int id = 1; id <= 6; id++) {
+            offers.add(courier(id, A, A, 100));
+        }
+        CourierCyclePlanner cycle = new CourierCyclePlanner(optimizer, new CourierTimeModel(3, 100));
+        for (int reset : List.of(1, 2, 3, 8)) {
+            CourierPlan plan = cycle.plan(A, null, List.of(), Map.of(A, offers), 99, 1, reset);
+            assertEquals(offers.subList(0, Math.min(5, reset)), plan.selectedOffers);
+            assertEquals(200000, plan.experiencePerHour, 0);
+        }
+    }
+
+    @Test
     public void lowRateKnownOfferDoesNotDisplaceAFasterHeldRoute() {
         CourierTask held = courier(1, B, D, 10000);
         CourierTask distantLowReward = new CourierTask(2, 2, "Distant delivery", 1, E, 102, "Cargo 2", 3, 1, C, E);
