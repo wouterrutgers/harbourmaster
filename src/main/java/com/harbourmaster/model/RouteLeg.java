@@ -49,4 +49,20 @@ public final class RouteLeg {
     public boolean sailingOnly() {
         return steps.stream().allMatch(step -> step.kind == TravelStep.Kind.SAIL);
     }
+
+    public TravelStep nextStep() {
+        if (steps.isEmpty()) {
+            return null;
+        }
+        return steps.get(nextStepIndex());
+    }
+
+    public int nextStepIndex() {
+        if (steps.size() > 1
+                && steps.get(0).kind == TravelStep.Kind.SAIL
+                && steps.get(0).points.size() == 1) {
+            return 1;
+        }
+        return 0;
+    }
 }

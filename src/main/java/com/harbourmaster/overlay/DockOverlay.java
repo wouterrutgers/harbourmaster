@@ -3,6 +3,7 @@ package com.harbourmaster.overlay;
 import com.harbourmaster.HarbourmasterConfig;
 import com.harbourmaster.HarbourmasterPlugin;
 import com.harbourmaster.data.CargoHoldObjects;
+import com.harbourmaster.data.CharterMenuSwapper;
 import com.harbourmaster.model.DockGuidance;
 import com.harbourmaster.model.HarbourmasterSnapshot;
 import com.harbourmaster.model.Port;
@@ -18,6 +19,7 @@ import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.GameObject;
 import net.runelite.api.GroundObject;
+import net.runelite.api.NPC;
 import net.runelite.api.Point;
 import net.runelite.api.Tile;
 import net.runelite.api.TileObject;
@@ -97,7 +99,33 @@ public final class DockOverlay extends Overlay {
                 draw(graphics, object, color, List.of(guidance.instruction));
             }
         }
+        Port charterDestination = config.highlightCharterCrew() ? plugin.getActiveCharterDestination() : null;
+        if (charterDestination != null && playerWorld.isTopLevel()) {
+            drawCharterCrew(graphics, charterDestination, config.activeRouteColor());
+        }
         return null;
+    }
+
+    private void drawCharterCrew(Graphics2D graphics, Port destination, Color color) {
+        String label = "Charter to " + destination.name;
+        for (NPC npc : client.getTopLevelWorldView().npcs()) {
+            if (npc == null || !CharterMenuSwapper.isTraderCrewmember(npc.getName())) {
+                continue;
+            }
+            Shape hull = npc.getConvexHull();
+            if (hull != null) {
+                OverlayUtil.renderPolygon(
+                        graphics,
+                        hull,
+                        color,
+                        new Color(color.getRed(), color.getGreen(), color.getBlue(), 25),
+                        new BasicStroke(2));
+            }
+            Point point = npc.getCanvasTextLocation(graphics, label, npc.getLogicalHeight() + 40);
+            if (point != null) {
+                OverlayUtil.renderTextLocation(graphics, point, label, color);
+            }
+        }
     }
 
     private void drawNoticeboard(Graphics2D graphics, TileObject object, Port port, HarbourmasterSnapshot state) {

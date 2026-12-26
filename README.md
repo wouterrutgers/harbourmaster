@@ -53,7 +53,7 @@ Enable **Avoid dangerous routes** in **Route** to sail around known aggressive s
 
 In **Teleports and charter ships**, enable **Use teleports and charter ships** and select the methods you can use. Each method is disabled by default. Choices include Sailors' amulet destinations, Aldarin and Prifddinas house portals, teleport crystals, Lunar Isle teleports, boat teleports and summons, and charter ships. Spells, tablets and capes that reach the same place share one checkbox.
 
-Enabled methods are assumed available whenever the route needs them. The plugin does not check your gear, spellbook, levels, unlocks, charges, runes or coins. Make sure you have the required setup and supplies. Enabling charter ships assumes access to every charter destination.
+Enabled methods are assumed available whenever the route needs them. The plugin does not check your gear, spellbook, levels, unlocks, charges, runes or coins. Make sure you have the required setup and supplies. Enabling charter ships assumes access to every charter destination. When a route recommends chartering, **Highlight charter crew and map** outlines nearby Trader Crewmembers and the target port on the charter map and destination list, and **Swap charter menu option** promotes a matching `Charter to <port>` entry (or `Charter`) to left-click.
 
 Harbourmaster detects the teleport focus fitted to each boat automatically. A teleport focus allows summoning; a greater focus also allows teleporting to that boat. Enable the corresponding spell or tablet option in **Teleports and charter ships** as well.
 

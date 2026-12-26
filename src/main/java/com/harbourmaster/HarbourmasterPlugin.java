@@ -3,6 +3,7 @@ package com.harbourmaster;
 import com.google.gson.Gson;
 import com.google.inject.Provides;
 import com.harbourmaster.data.BoatSize;
+import com.harbourmaster.data.CharterMenuSwapper;
 import com.harbourmaster.data.CharterRoutes;
 import com.harbourmaster.data.PortGraph;
 import com.harbourmaster.data.PortTaskCatalog;
@@ -24,6 +25,7 @@ import com.harbourmaster.optimizer.CourierCyclePlanner;
 import com.harbourmaster.optimizer.CourierTimeModel;
 import com.harbourmaster.optimizer.RouteOptimizer;
 import com.harbourmaster.overlay.CargoOverlay;
+import com.harbourmaster.overlay.CharterMapOverlay;
 import com.harbourmaster.overlay.DockOverlay;
 import com.harbourmaster.overlay.MinimapRouteOverlay;
 import com.harbourmaster.overlay.NavigationOverlay;
@@ -64,6 +66,7 @@ import net.runelite.api.events.GroundObjectDespawned;
 import net.runelite.api.events.GroundObjectSpawned;
 import net.runelite.api.events.MenuOpened;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.PostMenuSort;
 import net.runelite.api.events.WorldViewUnloaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.VarbitID;
@@ -109,6 +112,9 @@ public class HarbourmasterPlugin extends Plugin {
 
     @Inject
     private DockOverlay dockOverlay;
+
+    @Inject
+    private CharterMapOverlay charterMapOverlay;
 
     @Inject
     private CargoOverlay cargoOverlay;
@@ -194,6 +200,7 @@ public class HarbourmasterPlugin extends Plugin {
         return List.of(
                 noticeboardOverlay,
                 dockOverlay,
+                charterMapOverlay,
                 cargoOverlay,
                 navigationOverlay,
                 minimapOverlay,
@@ -234,6 +241,31 @@ public class HarbourmasterPlugin extends Plugin {
                         refresh();
                     });
             return;
+        }
+    }
+
+    @Subscribe
+    public void onPostMenuSort(PostMenuSort event) {
+        if (client.isMenuOpen() || !config.swapCharterMenu()) {
+            return;
+        }
+        Port destination = getActiveCharterDestination();
+        if (destination == null) {
+            return;
+        }
+        MenuEntry[] entries = client.getMenuEntries();
+        if (entries == null || entries.length <= 1) {
+            return;
+        }
+        String[] options = new String[entries.length];
+        String[] targets = new String[entries.length];
+        for (int index = 0; index < entries.length; index++) {
+            options[index] = entries[index].getOption();
+            targets[index] = entries[index].getTarget();
+        }
+        int swapIndex = CharterMenuSwapper.selectSwapIndex(options, targets, destination);
+        if (swapIndex >= 0 && swapIndex < entries.length - 1) {
+            client.setMenuEntries(CharterMenuSwapper.promoteToTop(entries, swapIndex));
         }
     }
 
@@ -673,6 +705,14 @@ public class HarbourmasterPlugin extends Plugin {
 
     public HarbourmasterSnapshot getSnapshot() {
         return snapshot;
+    }
+
+    public Port getActiveCharterDestination() {
+        HarbourmasterSnapshot state = snapshot;
+        if (!isGuidanceActive() || !state.loggedIn || state.currentLeg == null || state.currentLeg.sailingOnly()) {
+            return null;
+        }
+        return CharterMenuSwapper.targetPort(state.currentLeg.nextStep());
     }
 
     public boolean isGuidanceActive() {
