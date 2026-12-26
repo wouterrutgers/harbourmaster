@@ -100,6 +100,7 @@ java {
 }
 
 tasks.named('test') {
+    exclude '**/PlannerBenchmark.class'
     systemProperty 'java.awt.headless', 'true'
 }
 
@@ -130,4 +131,22 @@ tasks.register('generateSailingDangers', JavaExec) {
     classpath = generatorSourceSet.runtimeClasspath
     mainClass = 'com.harbourmaster.tools.SailingDangerGenerator'
     workingDir projectDir
+}
+
+tasks.register('plannerBenchmark', Test) {
+    group = 'verification'
+    description = 'Measure headless courier planning with the bundled sailing routes.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/PlannerBenchmark.class'
+    systemProperty 'java.awt.headless', 'true'
+    systemProperty 'warmup', project.findProperty('warmup') ?: '20'
+    systemProperty 'samples', project.findProperty('samples') ?: '100'
+    minHeapSize = '512m'
+    maxHeapSize = '512m'
+    testLogging.showStandardStreams = true
+    outputs.upToDateWhen { false }
+    if (project.hasProperty('profilePlanner')) {
+        jvmArgs "-XX:StartFlightRecording=settings=profile,filename=${layout.buildDirectory.get()}/planner.jfr"
+    }
 }
