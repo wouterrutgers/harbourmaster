@@ -167,12 +167,15 @@ public class SoupHuntPlannerTest {
         List<CourierTask> hunted = List.of(beer, wine, furs);
         List<CourierTask> filler = List.of(platebodies, battleaxes, jewellery, fish);
 
-        assertTrue(planner.worthChecking(ALDARIN, null, hunted, filler, 8));
-        assertFalse(planner.worthChecking(SARIM, null, hunted, filler, 1));
+        assertTrue(planner.worthChecking(ALDARIN, null, hunted, filler, 5, 8));
+        assertFalse(planner.worthChecking(SARIM, null, hunted, filler, 5, 1));
+        // Only one filler can be taken before reset, but several hunted tasks can be accepted together.
+        assertTrue(planner.worthChecking(Port.CORSAIR_COVE, null, hunted, filler, 5, 1));
+        assertFalse(planner.worthChecking(Port.CORSAIR_COVE, null, hunted, filler, 1, 1));
         // Time and reward already banked on this trip do not change the comparison.
         CourierCyclePlanner midTrip =
                 new CourierCyclePlanner(optimizer(), new CourierTimeModel(100_000, 0), PlanningGoal.SOUP_FASTEST);
-        assertFalse(midTrip.worthChecking(SARIM, null, hunted, filler.subList(0, 2), 1));
+        assertFalse(midTrip.worthChecking(SARIM, null, hunted, filler.subList(0, 2), 5, 1));
     }
 
     @Test

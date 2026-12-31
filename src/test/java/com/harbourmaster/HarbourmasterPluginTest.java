@@ -17,6 +17,7 @@ import com.harbourmaster.model.DockGuidance;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RouteLeg;
+import com.harbourmaster.model.SoupHuntMode;
 import com.harbourmaster.model.TravelStep;
 import com.harbourmaster.optimizer.CourierCyclePlanner;
 import com.harbourmaster.optimizer.RouteOptimizer;
@@ -77,6 +78,7 @@ public class HarbourmasterPluginTest {
     private WorldPoint location = A.navigationLocation;
     private WorldPoint blockedPosition;
     private boolean aboard;
+    private SoupHuntMode mode = SoupHuntMode.OFF;
     private boolean useTeleports;
     private boolean aldarinTeleport;
     private boolean boardOpen;
@@ -267,6 +269,11 @@ public class HarbourmasterPluginTest {
         field(plugin, "catalog").set(plugin, catalog);
         field(plugin, "config").set(plugin, new HarbourmasterConfig() {
             @Override
+            public SoupHuntMode huntSoup() {
+                return mode;
+            }
+
+            @Override
             public boolean useTeleports() {
                 return useTeleports;
             }
@@ -446,6 +453,46 @@ public class HarbourmasterPluginTest {
 
         varbits.put(VarbitID.SAILING_BOAT_1_PORT, B.ordinal());
         plugin.onGameTick(new GameTick());
+        assertEquals(DockGuidance.PICKUP, plugin.getDockGuidance());
+    }
+
+    @Test
+    public void huntingSoupWaitsForTheBoatBeforeCollectingCargoWithoutTravelPlanning()
+            throws ReflectiveOperationException, InterruptedException {
+        mode = SoupHuntMode.FASTEST;
+        dock(Port.ALDARIN);
+        varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_PORT, A.ordinal());
+        CourierTask hunt =
+                new CourierTask(2, 2, "Hunt", 46, Port.ALDARIN, 102, "Cargo", 1, 200, Port.ALDARIN, Port.SUNSET_COAST);
+        PortTaskCatalog catalog = (PortTaskCatalog) field(plugin, "catalog").get(plugin);
+        field(catalog, "byId").set(catalog, Map.of(hunt.id, hunt));
+        field(catalog, "byRow").set(catalog, Map.of(hunt.databaseRow, hunt));
+
+        tickAt(0);
+        publishPlan();
+        tickAt(1);
+        assertTrue(plugin.getSnapshot().route.checksBoard());
+        assertFalse(plugin.isGuidanceActive());
+        assertNull(plugin.getSummonPort());
+
+        boardOpen = true;
+        boardEntries = new Widget[] {entry(hunt)};
+        tickAt(2);
+        publishPlan();
+        assertTrue(plugin.getSnapshot().recommends(hunt));
+
+        boardOpen = false;
+        varbits.put(TaskVarbits.IDS[0], hunt.id);
+        tickAt(3);
+        publishPlan();
+        assertEquals(Port.ALDARIN, plugin.getSummonPort());
+        assertEquals(DockGuidance.NONE, plugin.getDockGuidance());
+
+        varbits.put(VarbitID.SAILING_BOAT_1_PORT, Port.ALDARIN.ordinal());
+        tickAt(4);
+        assertNull(plugin.getSummonPort());
         assertEquals(DockGuidance.PICKUP, plugin.getDockGuidance());
     }
 

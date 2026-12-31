@@ -71,7 +71,8 @@ final class RouteStates {
                 accepts |= 1 << offset;
             } else {
                 next[state] |= 1 << (offset + progress);
-                loaded[state] |= progress == length - 1 || (initialCargo & (1 << offset)) != 0;
+                // A lone board check has no pickup. Cargo already aboard is recorded in initialCargo.
+                loaded[state] |= (progress > 0 && progress == length - 1) || (initialCargo & (1 << offset)) != 0;
             }
             offset += length;
         }

@@ -434,7 +434,7 @@ public class HarbourmasterPlugin extends Plugin {
                 || client.getLocalPlayer() != null
                         && !client.getLocalPlayer().getWorldView().isTopLevel();
         guidanceActive = guidanceActivity.update(
-                        (!held.isEmpty() || snapshot.route.checksBoard()) && atBoatOrDock,
+                        !held.isEmpty() && atBoatOrDock,
                         noticeboard.isOpen() || noticeboard.isDetailsOpen() || noticeboard.isOpeningDetails(),
                         config.guidanceTimeout(),
                         clock.instant())
@@ -530,7 +530,8 @@ public class HarbourmasterPlugin extends Plugin {
     }
 
     public Port getSummonPort() {
-        return summonPort;
+        HarbourmasterSnapshot state = snapshot;
+        return isGuidanceActive() && (state.currentLeg == null || state.currentLeg.sailingOnly()) ? summonPort : null;
     }
 
     private CourierPlan updatePlan(
@@ -649,6 +650,8 @@ public class HarbourmasterPlugin extends Plugin {
             CourierPlan routeToUpdate) {
         boolean judgeBoard = routeToUpdate == null
                 && config.rankOffers()
+                && freeSlots > 0
+                && held.stream().allMatch(ActiveTask::isFinished)
                 && goal.board() != null
                 && !observedOffers.containsKey(goal.board());
         List<CourierTask> huntedLap = judgeBoard ? catalog.huntedLap(goal, level, offerCycles::isIgnored) : List.of();
@@ -689,19 +692,19 @@ public class HarbourmasterPlugin extends Plugin {
                         request.boatPosition,
                         request.huntedLap,
                         request.fillerLap,
+                        request.freeSlots,
                         request.tasksUntilReset);
                 CourierPlan plan;
                 if (request.routeToUpdate != null) {
                     plan = planner.relocate(request.routeToUpdate, request.start, request.boatPosition);
-                } else if (goToBoard && request.held.stream().allMatch(ActiveTask::isFinished)) {
+                } else if (goToBoard) {
                     plan = planner.checkBoard(request.start, request.boatPosition);
                 } else {
-                    // Before going to the board, only the accepted tasks are finished.
                     plan = planner.plan(
                             request.start,
                             request.boatPosition,
                             request.held,
-                            goToBoard ? Map.of() : request.offers,
+                            request.offers,
                             request.sailingLevel,
                             request.freeSlots,
                             request.tasksUntilReset);
@@ -830,13 +833,17 @@ public class HarbourmasterPlugin extends Plugin {
             return DockGuidance.NONE;
         }
         boolean aboard = !client.getLocalPlayer().getWorldView().isTopLevel();
-        return DockGuidance.next(
+        DockGuidance guidance = DockGuidance.next(
                 snapshot,
                 aboard,
                 cargo.carryingDelivery(client, snapshot.cargo),
                 shouldCheckNoticeboard(),
                 shouldUnloadCargo(),
                 aboard && ports.isAtSea());
+        if ((guidance == DockGuidance.PICKUP || guidance == DockGuidance.BOARD_TO_SAIL) && getSummonPort() != null) {
+            return DockGuidance.NONE;
+        }
+        return guidance;
     }
 
     public boolean hasReadNoticeboard(Port port) {

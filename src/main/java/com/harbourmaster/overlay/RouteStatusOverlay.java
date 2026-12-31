@@ -33,25 +33,17 @@ public final class RouteStatusOverlay extends OverlayPanel {
     @Override
     public Dimension render(Graphics2D graphics) {
         HarbourmasterSnapshot state = plugin.getSnapshot();
-        if (!state.loggedIn || state.boardOpen) {
+        if (!plugin.isGuidanceActive() || !state.loggedIn || state.boardOpen) {
             return null;
         }
         panelComponent.getChildren().clear();
         DockGuidance guidance = plugin.getDockGuidance();
-        // One instruction at a time, so the summon reminder waits for the dock's own steps, such as reading the board.
-        // A planned journey already says how to travel.
         Port summonPort = plugin.getSummonPort();
-        if (summonPort != null
-                && config.showRouteOverlay()
-                && (guidance == DockGuidance.NONE || !config.showDockChecklist())
-                && (state.currentLeg == null || state.currentLeg.sailingOnly())) {
+        if (summonPort != null && config.showRouteOverlay() && guidance == DockGuidance.NONE) {
             title(summonPort.name + " dock", config.activeRouteColor());
             line("Summon your boat here", config.bestOfferColor());
             line("Check your cargo hold first", Color.LIGHT_GRAY);
             return super.render(graphics);
-        }
-        if (!plugin.isGuidanceActive()) {
-            return null;
         }
         if (guidance != DockGuidance.NONE && config.showDockChecklist()) {
             title(state.dock.port == null ? "Task cargo" : state.dock.port.name + " dock", config.activeRouteColor());

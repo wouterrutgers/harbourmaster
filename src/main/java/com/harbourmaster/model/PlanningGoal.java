@@ -30,8 +30,10 @@ public enum PlanningGoal {
         }
     }
 
-    /** Whether a board's offers are of no use, because the hunted board comes first or the reset is covered. */
     public boolean skipsBoard(Port other, boolean boardCheckPending, long unfinishedTasks, int tasksUntilReset) {
+        if (this == SOUP_EASY) {
+            return other != Port.PORT_SARIM && other != Port.PANDEMONIUM;
+        }
         return board() != null && other != board() && (boardCheckPending || unfinishedTasks >= tasksUntilReset);
     }
 

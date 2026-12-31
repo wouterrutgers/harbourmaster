@@ -43,6 +43,17 @@ public final class CourierCyclePlanner {
             int sailingLevel,
             int freeSlots,
             int tasksUntilReset) {
+        return planCandidates(
+                start, boatPosition, held, candidates(held, observedOffers, sailingLevel), freeSlots, tasksUntilReset);
+    }
+
+    private CourierPlan planCandidates(
+            Port start,
+            WorldPoint boatPosition,
+            List<ActiveTask> held,
+            List<CourierTask> candidates,
+            int freeSlots,
+            int tasksUntilReset) {
         CourierPlan best =
                 evaluate(start, boatPosition, held, List.of(), freeSlots, tasksUntilReset, Double.POSITIVE_INFINITY);
         if (!best.available) {
@@ -63,7 +74,6 @@ public final class CourierCyclePlanner {
         if (freeSlots + incompleteTasks == 0 || tasksUntilReset <= 0 || maximumOffers <= 0) {
             return best;
         }
-        List<CourierTask> candidates = candidates(held, observedOffers, sailingLevel);
         maximumOffers = Math.min(maximumOffers, candidates.size());
         List<CourierPlan> frontier = new ArrayList<>();
         for (CourierTask task : candidates) {
@@ -123,29 +133,36 @@ public final class CourierCyclePlanner {
             WorldPoint boatPosition,
             List<CourierTask> hunted,
             List<CourierTask> filler,
+            int freeSlots,
             int tasksUntilReset) {
-        if (hunted.isEmpty() || filler.isEmpty()) {
-            return !hunted.isEmpty();
-        }
-        return cycleRate(start, boatPosition, goal.board(), hunted, tasksUntilReset)
-                > cycleRate(start, boatPosition, filler.get(0).board, filler, tasksUntilReset);
+        return !hunted.isEmpty()
+                && cycleRate(start, boatPosition, hunted, freeSlots, tasksUntilReset)
+                        > cycleRate(start, boatPosition, filler, freeSlots, tasksUntilReset);
     }
 
-    /** Reward per tick for repeating one lap of these tasks until the reset, or zero if they cannot be reached. */
+    /** Replan each lap from its actual endpoint, with the same slot and reset limits as a real recommendation. */
     private double cycleRate(
-            Port start, WorldPoint boatPosition, Port board, List<CourierTask> tasks, int tasksUntilReset) {
-        RoutePlan first = optimizer.optimizeWithOffers(start, boatPosition, List.of(), tasks, tasks.size(), 8);
-        RouteOptimizer sailing = optimizer.sailingOnly();
-        RoutePlan lap = sailing.optimizeWithOffers(board, null, List.of(), tasks, tasks.size(), 8);
-        if (!first.available || !lap.available) {
-            return 0;
+            Port start, WorldPoint boatPosition, List<CourierTask> tasks, int freeSlots, int remaining) {
+        CourierTimeModel fresh = new CourierTimeModel(0, 0);
+        CourierCyclePlanner planner = new CourierCyclePlanner(optimizer, fresh, goal);
+        CourierCyclePlanner sailing = new CourierCyclePlanner(optimizer.sailingOnly(), fresh, goal);
+        double ticks = 0;
+        int reward = 0;
+        while (true) {
+            CourierPlan lap = planner.planCandidates(start, boatPosition, List.of(), tasks, freeSlots, remaining);
+            if (lap.selectedOffers.isEmpty()) {
+                return 0;
+            }
+            reward += lap.courierExperience;
+            ticks += CourierTimeModel.routeTicks(lap.route);
+            remaining -= lap.selectedOffers.size();
+            if (remaining <= 0) {
+                return reward / (ticks + returnTicks(lap.route));
+            }
+            start = lap.route.stops.get(lap.route.stops.size() - 1).port;
+            boatPosition = null;
+            planner = sailing;
         }
-        double reward = tasks.stream().mapToInt(goal::reward).sum();
-        double firstTicks = CourierTimeModel.routeTicks(first);
-        double lapTicks = CourierTimeModel.routeTicks(lap)
-                + sailing.sailingTicks(lap.stops.get(lap.stops.size() - 1).port, board);
-        int laps = (tasksUntilReset + tasks.size() - 1) / tasks.size();
-        return laps * reward / (firstTicks + (laps - 1) * lapTicks);
     }
 
     public CourierPlan checkBoard(Port start, WorldPoint boatPosition) {

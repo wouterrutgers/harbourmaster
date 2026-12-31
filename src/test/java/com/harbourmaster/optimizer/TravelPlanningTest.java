@@ -126,6 +126,17 @@ public class TravelPlanningTest {
     }
 
     @Test
+    public void boardCheckCanSummonBeforeSailingFromThePlayersDock() {
+        TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
+        RoutePlan plan = new RouteOptimizer(line(), context(false, List.of(), List.of(summon))).visitBoard(B, null, D);
+
+        assertTrue(plan.available);
+        assertEquals(
+                List.of(TravelStep.Kind.SUMMON, TravelStep.Kind.SAIL),
+                plan.legs.get(0).steps.stream().map(step -> step.kind).collect(Collectors.toList()));
+    }
+
+    @Test
     public void boardCheckBringsTheBoatWhenItCannotBeSummoned() {
         RoutePlan plan = new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0), teleport(A, 0)), List.of()))
                 .visitBoard(A, null, D);
