@@ -12,10 +12,12 @@ import com.harbourmaster.model.TravelStep;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import net.runelite.api.coords.WorldPoint;
@@ -28,7 +30,7 @@ final class TravelRoutePlanner {
 
     private final PortGraph graph;
     private final TravelContext travel;
-    private final Map<List<Port>, List<Journey>> playerRoutes = new HashMap<>();
+    private final Map<List<Port>, Optional<RouteLeg>> playerRoutes = new HashMap<>();
     private final Journey[][][] cachedJourneys = new Journey[PORT_COUNT * PORT_COUNT][][];
     private final Map<List<Object>, Journey[]> initialJourneys = new HashMap<>();
 
@@ -162,7 +164,8 @@ final class TravelRoutePlanner {
                 return List.of(new Journey(visit.boat, empty(visit.player)));
             }
             if (canLeave) {
-                result.addAll(playerJourneys(visit.player, event.port, visit.boat));
+                playerRoute(visit.player, event.port, visit.boat)
+                        .ifPresent(leg -> result.add(new Journey(visit.boat, leg)));
             }
         }
         // A cargo action always takes place with the courier boat at this port.
@@ -170,45 +173,41 @@ final class TravelRoutePlanner {
             result.add(new Journey(visit.boat, empty(visit.player)));
             return result;
         }
-        List<Journey> returns = new ArrayList<>();
+        RouteLeg back = null;
         if (visit.player == visit.boat || visit.boat == null && initial && travel.aboard) {
-            returns.add(new Journey(visit.boat, empty(visit.player)));
+            back = empty(visit.player);
         } else if (canLeave) {
-            returns.addAll(playerJourneys(visit.player, visit.boat, visit.boat));
+            back = playerRoute(visit.player, visit.boat, visit.boat).orElse(null);
         }
         // All journeys bringing the boat to the event leave the same choices for the next action.
         RouteLeg best = null;
-        for (Journey back : returns) {
+        if (back != null) {
             RouteLeg sailing = (visit.boat == null
                             ? graph.routeFromPosition(boatPosition, event.port)
                             : graph.route(visit.boat, event.port))
                     .orElse(null);
             if (sailing != null) {
-                best = join(visit.player, event.port, back.leg, sailing);
+                best = join(visit.player, event.port, back, sailing);
             }
         }
         if (!loaded && canLeave && visit.player != null && !travel.summons.isEmpty()) {
-            Set<Port> meetingPorts = new LinkedHashSet<>(List.of(event.port, visit.player));
-            for (TravelMethod method : travel.methods) {
-                if (method.destination != null) {
-                    meetingPorts.add(method.destination);
+            for (Port meeting : meetingPorts(visit, event.port)) {
+                RouteLeg outward =
+                        playerRoute(visit.player, meeting, visit.boat).orElse(null);
+                if (outward == null) {
+                    continue;
                 }
-            }
-            meetingPorts.remove(visit.boat);
-            for (Port meeting : meetingPorts) {
-                for (Journey outward : playerJourneys(visit.player, meeting, visit.boat)) {
-                    RouteLeg onward = meeting == event.port
-                            ? empty(meeting)
-                            : graph.route(meeting, event.port).orElse(null);
-                    if (onward == null) {
-                        continue;
-                    }
-                    for (TravelMethod summon : travel.summons) {
-                        RouteLeg summoned = join(visit.player, meeting, outward.leg, summon.leg(meeting, meeting));
-                        RouteLeg leg = join(visit.player, event.port, summoned, onward);
-                        if (best == null || leg.travelTicks() < best.travelTicks()) {
-                            best = leg;
-                        }
+                boolean needsSailing = meeting != event.port;
+                RouteLeg onward =
+                        needsSailing ? graph.route(meeting, event.port).orElse(null) : null;
+                if (needsSailing && onward == null) {
+                    continue;
+                }
+                for (TravelMethod summon : travel.summons) {
+                    RouteLeg summoned = join(visit.player, meeting, outward, summon.leg(meeting, meeting));
+                    RouteLeg leg = needsSailing ? join(visit.player, event.port, summoned, onward) : summoned;
+                    if (best == null || leg.travelTicks() < best.travelTicks()) {
+                        best = leg;
                     }
                 }
             }
@@ -219,22 +218,33 @@ final class TravelRoutePlanner {
         return result;
     }
 
-    private List<Journey> playerJourneys(Port from, Port to, Port boat) {
-        return playerRoutes.computeIfAbsent(List.of(from, to, boat), ignored -> findPlayerJourneys(from, to, boat));
+    private Set<Port> meetingPorts(Visit visit, Port destination) {
+        Set<Port> ports = new LinkedHashSet<>(List.of(destination, visit.player));
+        for (TravelMethod method : travel.methods) {
+            if (method.destination != null) {
+                ports.add(method.destination);
+            }
+        }
+        ports.remove(visit.boat);
+        return ports;
     }
 
-    private List<Journey> findPlayerJourneys(Port from, Port to, Port boat) {
+    private Optional<RouteLeg> playerRoute(Port from, Port to, Port boat) {
+        return playerRoutes.computeIfAbsent(List.of(from, to, boat), ignored -> findPlayerRoute(from, to, boat));
+    }
+
+    private Optional<RouteLeg> findPlayerRoute(Port from, Port to, Port boat) {
         if (from == to) {
-            return List.of(new Journey(boat, empty(from)));
+            return Optional.of(empty(from));
         }
-        List<Journey> result = new ArrayList<>();
+        List<RouteLeg> result = new ArrayList<>();
         for (TravelMethod method : travel.methods) {
             Port destination = method.boat == travel.boat && method.boat != 0 ? boat : method.destination;
             if (destination == null || method.origin != null && method.origin != from) {
                 continue;
             }
             if (destination == to) {
-                result.add(new Journey(boat, method.leg(from, destination)));
+                result.add(method.leg(from, destination));
                 continue;
             }
             if (method.kind != TravelStep.Kind.TELEPORT) {
@@ -247,14 +257,10 @@ final class TravelRoutePlanner {
                         || charter.destination != to) {
                     continue;
                 }
-                result.add(
-                        new Journey(boat, join(from, to, method.leg(from, destination), charter.leg(destination, to))));
+                result.add(join(from, to, method.leg(from, destination), charter.leg(destination, to)));
             }
         }
-        return result.stream()
-                .min(java.util.Comparator.comparingDouble(journey -> journey.leg.travelTicks()))
-                .map(List::of)
-                .orElse(List.of());
+        return result.stream().min(Comparator.comparingDouble(RouteLeg::travelTicks));
     }
 
     private static void add(
