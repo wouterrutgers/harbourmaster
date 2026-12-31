@@ -62,6 +62,15 @@ public final class RouteOptimizer {
         return plan(start, boatPosition, held, offers, freeSlots, tasksUntilReset, null, budget);
     }
 
+    RoutePlan visitBoard(Port start, WorldPoint boatPosition, Port board) {
+        CourierTask none = new CourierTask(-1, -1, "", 0, board, -1, "", 0, 0, board, board);
+        List<RouteEvent> events = List.of(new RouteEvent(-1, none, RouteEvent.Action.CHECK, board, 0));
+        RouteStates visit = new RouteStates(List.of(1), 0, 0, 0);
+        return travelPlanner != null
+                ? travelPlanner.plan(start, boatPosition, events, visit, null, Double.POSITIVE_INFINITY)
+                : optimize(start, boatPosition, events, visit, null, Double.POSITIVE_INFINITY);
+    }
+
     private RoutePlan plan(
             Port start,
             WorldPoint boatPosition,
@@ -241,6 +250,15 @@ public final class RouteOptimizer {
             stops.set(0, new RouteStop(destination, stops.get(0).events, approach));
         }
         return new RoutePlan(true, "", distance, legs, stops);
+    }
+
+    /** The same map without teleports, for laps where the player stays with the boat. */
+    RouteOptimizer sailingOnly() {
+        return new RouteOptimizer(graph);
+    }
+
+    double sailingTicks(Port from, Port to) {
+        return graph.route(from, to).map(RouteLeg::travelTicks).orElse(0d);
     }
 
     private RouteLeg journey(Port start, WorldPoint boatPosition, Port destination) {

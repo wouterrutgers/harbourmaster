@@ -1,7 +1,10 @@
 package com.harbourmaster.data;
 
 import com.harbourmaster.model.CourierTask;
+import com.harbourmaster.model.PlanningGoal;
 import com.harbourmaster.model.Port;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.Quest;
@@ -112,6 +116,43 @@ public final class PortTaskCatalog {
             }
         });
         return Map.copyOf(offers);
+    }
+
+    /** Assumes Port Sarim and Pandemonium tasks are on those boards until they are read, so plans lead there. */
+    public Map<Port, List<CourierTask>> withSoupOffers(
+            Map<Port, List<CourierTask>> observed, int sailingLevel, Predicate<CourierTask> ignored) {
+        Map<Port, List<CourierTask>> offers = new EnumMap<>(Port.class);
+        byId.values().stream()
+                // Round trips between the two are not always listed.
+                .filter(task -> PlanningGoal.isSarimPandemonium(task)
+                        && task.pickup == task.board
+                        && task.level <= sailingLevel
+                        && !ignored.test(task))
+                .sorted(Comparator.comparingInt(task -> task.id))
+                .forEach(task -> offers.computeIfAbsent(task.board, board -> new ArrayList<>())
+                        .add(task));
+        offers.putAll(observed);
+        return Map.copyOf(offers);
+    }
+
+    /** A likely lap from the hunted board: up to three of its tasks, as they are not all offered every time. */
+    public List<CourierTask> huntedLap(PlanningGoal goal, int sailingLevel, Predicate<CourierTask> ignored) {
+        return byId.values().stream()
+                .filter(task -> task.board == goal.board()
+                        && goal.accepts(task)
+                        && task.level <= sailingLevel
+                        && !ignored.test(task))
+                .sorted(Comparator.<CourierTask>comparingInt(task -> -task.level)
+                        .thenComparingInt(task -> task.id))
+                .limit(3)
+                .collect(Collectors.toList());
+    }
+
+    public List<CourierTask> fillerLap(int sailingLevel, Predicate<CourierTask> ignored) {
+        return withSoupOffers(Map.of(), sailingLevel, ignored).values().stream()
+                .flatMap(tasks -> tasks.stream().limit(2))
+                .sorted(Comparator.comparingInt(task -> task.id))
+                .collect(Collectors.toList());
     }
 
     public boolean isIgnoredTask(int id) {

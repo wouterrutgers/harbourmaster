@@ -66,6 +66,11 @@ public final class OfferCycleTracker {
         return offersByPort.containsKey(port);
     }
 
+    /** Asks for a board to be read again, for boards that replace completed tasks before the reset. */
+    public void forget(Port port) {
+        offersByPort.remove(port);
+    }
+
     public int tasksUntilReset() {
         return TASKS_PER_OFFER_CYCLE - previousCompletedTasks % TASKS_PER_OFFER_CYCLE;
     }

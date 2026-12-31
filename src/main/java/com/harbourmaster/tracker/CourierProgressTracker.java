@@ -2,6 +2,7 @@ package com.harbourmaster.tracker;
 
 import com.harbourmaster.model.ActiveTask;
 import com.harbourmaster.model.CourierPlan;
+import com.harbourmaster.model.PlanningGoal;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RouteLeg;
@@ -18,6 +19,7 @@ public final class CourierProgressTracker {
     private int previousCompleted;
     private double ticks;
     private int experience;
+    private PlanningGoal goal = PlanningGoal.EXPERIENCE;
     private Port currentPort;
     private Port destination;
     private double remainingTicks;
@@ -39,7 +41,7 @@ public final class CourierProgressTracker {
                     deliveries.remove(previous.taskId);
                     // A delivery can be paid immediately or remain in its slot until claimed.
                     if (current != null || completions > 0 && dock == previous.definition.delivery) {
-                        experience += Math.max(0, previous.definition.experience);
+                        experience += Math.max(0, goal.reward(previous.definition));
                         ticks++;
                         if (current == null) {
                             completions--;
@@ -111,6 +113,16 @@ public final class CourierProgressTracker {
                 plan.selectedOffers,
                 plan.courierExperience,
                 timeModel().experiencePerHour(route, plan.courierExperience));
+    }
+
+    /** Starts a fresh trip when the goal changes, because rewards of different goals cannot be added together. */
+    public boolean setGoal(PlanningGoal goal) {
+        if (this.goal == goal) {
+            return false;
+        }
+        this.goal = goal;
+        clear();
+        return true;
     }
 
     public CourierTimeModel timeModel() {

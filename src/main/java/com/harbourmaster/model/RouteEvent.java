@@ -17,11 +17,20 @@ public final class RouteEvent {
 
     public enum Action {
         ACCEPT,
+        CHECK,
         PICKUP,
         DELIVER
     }
 
+    /** Whether only the player has to be at the port, not the boat. */
+    public boolean visitsBoard() {
+        return action == Action.ACCEPT || action == Action.CHECK;
+    }
+
     public String description() {
+        if (action == Action.CHECK) {
+            return "Check the " + port.name + " noticeboard";
+        }
         if (action == Action.ACCEPT) {
             return "Accept " + task.name;
         }

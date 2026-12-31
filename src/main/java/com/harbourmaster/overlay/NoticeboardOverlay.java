@@ -116,7 +116,9 @@ public final class NoticeboardOverlay extends Overlay {
                         : String.format(Locale.ENGLISH, "<br>%,d courier xp (base)", task.experience));
         if (selected(plan, task)) {
             text.append("<br>Selected for the current route");
-            text.append(String.format(Locale.ENGLISH, "<br>Plan: %,d courier xp", plan.courierExperience));
+            if (!config.huntSoup().isHunting()) {
+                text.append(String.format(Locale.ENGLISH, "<br>Plan: %,d courier xp", plan.courierExperience));
+            }
             if (!plan.selectedOffers.isEmpty()) {
                 text.append("<br><br>Selected offers");
                 for (CourierTask selected : plan.selectedOffers) {

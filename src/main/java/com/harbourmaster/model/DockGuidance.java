@@ -72,7 +72,7 @@ public enum DockGuidance {
         if (state.dock.hasAcceptance()) {
             return aboard ? LEAVE_TO_CHECK_BOARD : ACCEPT_OFFERS;
         }
-        if (checkNoticeboard) {
+        if (checkNoticeboard || state.dock.hasBoardCheck()) {
             return aboard ? LEAVE_TO_CHECK_BOARD : CHECK_BOARD;
         }
         if (state.dock.actions.stream().anyMatch(event -> event.action == RouteEvent.Action.PICKUP)) {

@@ -181,10 +181,36 @@ public class TravelTrackerTest {
         return new RouteOptimizer(graph, tracker.read(client, tasks, config, null)).optimize(start, tasks);
     }
 
+    @Test
+    public void remindsOnlyWhenTheBoatCanSafelyBeSummoned() {
+        TravelContext away = travel(Port.PORT_SARIM, false);
+        assertTrue(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, away, false));
+        assertTrue(remind(PlanningGoal.SOUP_FASTEST, Port.SUNSET_COAST, away, false));
+
+        assertFalse(remind(PlanningGoal.SOUP_EASY, Port.ALDARIN, away, false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.PORT_SARIM, away, false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, null, away, false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, travel(Port.ALDARIN, false), false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, travel(null, false), false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, travel(Port.PORT_SARIM, true), false));
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, away, true));
+        TravelContext cannotSummon = new TravelContext(1, Port.PORT_SARIM, null, false, false, List.of(), List.of());
+        assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, cannotSummon, false));
+    }
+
     private static boolean usesSummon(RoutePlan plan) {
         assertTrue(plan.available);
         return plan.legs.stream()
                 .flatMap(leg -> leg.steps.stream())
                 .anyMatch(step -> step.kind == TravelStep.Kind.SUMMON);
+    }
+
+    private static boolean remind(PlanningGoal mode, Port dock, TravelContext travel, boolean loaded) {
+        return TravelTracker.shouldSummon(mode, dock, travel, loaded);
+    }
+
+    private static TravelContext travel(Port boatPort, boolean aboard) {
+        TravelMethod summon = new TravelMethod(null, boatPort, 1, TravelStep.Kind.SUMMON, "Summon", 5, null);
+        return new TravelContext(1, boatPort, null, aboard, false, List.of(), List.of(summon));
     }
 }

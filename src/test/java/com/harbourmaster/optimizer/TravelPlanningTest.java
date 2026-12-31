@@ -114,6 +114,38 @@ public class TravelPlanningTest {
     }
 
     @Test
+    public void boardCheckTeleportsThePlayerWhenTheBoatCanBeSummoned() {
+        TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
+        RoutePlan plan = new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0)), List.of(summon)))
+                .visitBoard(B, null, D);
+
+        assertTrue(plan.available);
+        assertEquals(
+                List.of(TravelStep.Kind.TELEPORT),
+                plan.legs.get(0).steps.stream().map(step -> step.kind).collect(Collectors.toList()));
+    }
+
+    @Test
+    public void boardCheckBringsTheBoatWhenItCannotBeSummoned() {
+        RoutePlan plan = new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0), teleport(A, 0)), List.of()))
+                .visitBoard(A, null, D);
+
+        assertTrue(plan.available);
+        assertTrue(plan.legs.get(0).sailingOnly());
+    }
+
+    @Test
+    public void boardCheckDoesNotReuseTheJourneyToAcceptThere() {
+        RouteOptimizer optimizer = new RouteOptimizer(graph(), context(false, List.of(teleport(D, 0)), List.of()));
+        CourierTask offer = new CourierTask(1, 1, "From D", 1, D, 101, "Cargo", 3, 1000, D, A);
+        optimizer.optimizeWithOffers(A, null, List.of(loaded(courier(2, A, C, 1000))), List.of(offer), 1, 8);
+        RoutePlan plan = optimizer.visitBoard(A, null, D);
+
+        assertTrue(plan.available);
+        assertTrue(plan.legs.get(0).sailingOnly());
+    }
+
+    @Test
     public void offersOnOneBoardAreAcceptedTogetherBeforeSummoning() {
         PortGraph graph = new PortGraph((from, to, size) -> Optional.empty());
         graph.setBoatSize(BoatSize.SKIFF);

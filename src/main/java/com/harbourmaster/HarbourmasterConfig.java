@@ -1,5 +1,6 @@
 package com.harbourmaster;
 
+import com.harbourmaster.model.SoupHuntMode;
 import java.awt.Color;
 import net.runelite.client.config.Alpha;
 import net.runelite.client.config.Config;
@@ -11,6 +12,18 @@ import net.runelite.client.config.Units;
 
 @ConfigGroup("harbourmaster")
 public interface HarbourmasterConfig extends Config {
+    @ConfigItem(
+            keyName = "huntSoup",
+            name = "Mode",
+            description =
+                    "Courier XP plans for the most courier XP per hour. Soup: Maximum Efficiency hunts Aldarin, otherwise "
+                            + "Ardougne, and sends you to that noticeboard when the trip is worth it. Soup: Maximum Chill repeats Port Sarim and Pandemonium tasks. "
+                            + "The Soup modes are best saved for after 99 Sailing.",
+            position = -1)
+    default SoupHuntMode huntSoup() {
+        return SoupHuntMode.OFF;
+    }
+
     @ConfigSection(name = "Noticeboard", description = "Noticeboard settings", position = 0)
     String noticeboard = "noticeboard";
 
@@ -37,7 +50,7 @@ public interface HarbourmasterConfig extends Config {
     @ConfigItem(
             keyName = "rankOffers",
             name = "Highlight recommended offers",
-            description = "Highlight courier offers selected for the best courier XP per hour.",
+            description = "Highlight courier offers selected for the best courier XP, or Soup chance, per hour.",
             section = noticeboard,
             position = 2)
     default boolean rankOffers() {

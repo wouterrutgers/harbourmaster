@@ -132,7 +132,11 @@ final class TravelRoutePlanner {
 
     private Journey[] journeys(
             Visit visit, RouteEvent event, boolean loaded, boolean initial, WorldPoint boatPosition) {
-        boolean accept = event.action == RouteEvent.Action.ACCEPT;
+        // A board check can differ from an acceptance on the same board, so it is kept out of the caches.
+        if (event.action == RouteEvent.Action.CHECK) {
+            return findJourneys(visit, event, loaded, initial, boatPosition).toArray(new Journey[0]);
+        }
+        boolean accept = event.visitsBoard();
         if (visit.player == null || visit.boat == null) {
             return initialJourneys.computeIfAbsent(
                     Arrays.asList(visit.player, visit.boat, event.port, accept, loaded, initial, boatPosition),
@@ -158,12 +162,14 @@ final class TravelRoutePlanner {
             Visit visit, RouteEvent event, boolean loaded, boolean initial, WorldPoint boatPosition) {
         List<Journey> result = new ArrayList<>();
         boolean canLeave = !travel.carryingCargo && visit.boat != null;
-        if (event.action == RouteEvent.Action.ACCEPT) {
+        if (event.visitsBoard()) {
             if (visit.player == event.port && visit.boat != null) {
                 // A later pickup or departure can summon the boat here after accepting.
                 return List.of(new Journey(visit.boat, empty(visit.player)));
             }
-            if (canLeave) {
+            if (canLeave
+                    // Without a summon the boat must come along for a board check.
+                    && (event.action == RouteEvent.Action.ACCEPT || !travel.summons.isEmpty())) {
                 playerRoute(visit.player, event.port, visit.boat)
                         .ifPresent(leg -> result.add(new Journey(visit.boat, leg)));
             }

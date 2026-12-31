@@ -4,6 +4,7 @@ import com.harbourmaster.HarbourmasterConfig;
 import com.harbourmaster.HarbourmasterPlugin;
 import com.harbourmaster.model.DockGuidance;
 import com.harbourmaster.model.HarbourmasterSnapshot;
+import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RouteLeg;
 import com.harbourmaster.model.TravelStep;
@@ -32,11 +33,26 @@ public final class RouteStatusOverlay extends OverlayPanel {
     @Override
     public Dimension render(Graphics2D graphics) {
         HarbourmasterSnapshot state = plugin.getSnapshot();
-        if (!plugin.isGuidanceActive() || !state.loggedIn || state.boardOpen) {
+        if (!state.loggedIn || state.boardOpen) {
             return null;
         }
         panelComponent.getChildren().clear();
         DockGuidance guidance = plugin.getDockGuidance();
+        // One instruction at a time, so the summon reminder waits for the dock's own steps, such as reading the board.
+        // A planned journey already says how to travel.
+        Port summonPort = plugin.getSummonPort();
+        if (summonPort != null
+                && config.showRouteOverlay()
+                && (guidance == DockGuidance.NONE || !config.showDockChecklist())
+                && (state.currentLeg == null || state.currentLeg.sailingOnly())) {
+            title(summonPort.name + " dock", config.activeRouteColor());
+            line("Summon your boat here", config.bestOfferColor());
+            line("Check your cargo hold first", Color.LIGHT_GRAY);
+            return super.render(graphics);
+        }
+        if (!plugin.isGuidanceActive()) {
+            return null;
+        }
         if (guidance != DockGuidance.NONE && config.showDockChecklist()) {
             title(state.dock.port == null ? "Task cargo" : state.dock.port.name + " dock", config.activeRouteColor());
             line(guidance.instruction, guidance.unload ? config.unloadColor() : config.loadColor());
@@ -76,6 +92,12 @@ public final class RouteStatusOverlay extends OverlayPanel {
         } else if (config.showRouteOverlay() && !state.route.available) {
             title("Route unavailable", config.activeRouteColor());
             line(state.route.reason, Color.LIGHT_GRAY);
+        } else if (config.showRouteOverlay()
+                && state.freeSlots > 0
+                && config.huntSoup().isHunting()
+                && !config.rankOffers()) {
+            title("Soup routing is off", Color.ORANGE);
+            line("Turn on Highlight recommended offers", Color.WHITE);
         } else if (config.showRouteOverlay() && state.freeSlots > 0) {
             title("Check a noticeboard", config.activeRouteColor());
             line("Open the board to choose courier tasks", Color.WHITE);

@@ -26,6 +26,12 @@ public final class RoutePlan {
         return new RoutePlan(true, "", 0, List.of(), List.of());
     }
 
+    public boolean checksBoard() {
+        return stops.stream()
+                .flatMap(stop -> stop.events.stream())
+                .anyMatch(event -> event.action == RouteEvent.Action.CHECK);
+    }
+
     public List<RouteEvent> nextActions() {
         if (stops.isEmpty()) {
             return List.of();

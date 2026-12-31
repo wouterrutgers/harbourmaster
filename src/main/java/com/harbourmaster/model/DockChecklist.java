@@ -67,6 +67,10 @@ public final class DockChecklist {
         return actions.stream().anyMatch(event -> event.action == RouteEvent.Action.ACCEPT);
     }
 
+    public boolean hasBoardCheck() {
+        return actions.stream().anyMatch(event -> event.action == RouteEvent.Action.CHECK);
+    }
+
     public boolean unloads(int itemId) {
         return actions.stream()
                 .anyMatch(event -> event.action == RouteEvent.Action.DELIVER && event.task.itemId == itemId);

@@ -16,16 +16,25 @@ public final class CourierTimeModel {
     }
 
     public double experiencePerHour(RoutePlan route, int experience) {
+        return experiencePerHour(route, experience, 0);
+    }
+
+    double experiencePerHour(RoutePlan route, int experience, double returnTicks) {
         if (!route.available || route.stops.isEmpty()) {
             return 0;
         }
 
-        double ticks = elapsedTicks
-                + route.legs.stream().mapToDouble(CourierTimeModel::travelTicks).sum();
+        double ticks = elapsedTicks + returnTicks + routeTicks(route);
+        return ticks <= 0 ? 0 : (earnedExperience + experience) * TICKS_PER_HOUR / ticks;
+    }
+
+    static double routeTicks(RoutePlan route) {
+        double ticks =
+                route.legs.stream().mapToDouble(CourierTimeModel::travelTicks).sum();
         for (RouteStop stop : route.stops) {
             ticks += stop.events.size();
         }
-        return ticks <= 0 ? 0 : (earnedExperience + experience) * TICKS_PER_HOUR / ticks;
+        return ticks;
     }
 
     // Include a tick of slack so rounding cannot exclude an equal-rate plan.

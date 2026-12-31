@@ -17,9 +17,11 @@ import com.harbourmaster.model.CourierTask;
 import com.harbourmaster.model.DockChecklist;
 import com.harbourmaster.model.DockGuidance;
 import com.harbourmaster.model.HarbourmasterSnapshot;
+import com.harbourmaster.model.PlanningGoal;
 import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RoutePlan;
+import com.harbourmaster.model.SoupHuntMode;
 import com.harbourmaster.model.TravelContext;
 import com.harbourmaster.model.TravelStep;
 import com.harbourmaster.optimizer.CourierCyclePlanner;
@@ -35,6 +37,7 @@ import com.harbourmaster.overlay.RouteStatusOverlay;
 import com.harbourmaster.overlay.WorldMapRouteOverlay;
 import com.harbourmaster.tracker.ActiveTaskTracker;
 import com.harbourmaster.tracker.CargoTracker;
+import com.harbourmaster.tracker.CompletionTracker;
 import com.harbourmaster.tracker.CourierProgressTracker;
 import com.harbourmaster.tracker.GuidanceActivityTracker;
 import com.harbourmaster.tracker.NoticeboardTracker;
@@ -58,6 +61,7 @@ import net.runelite.api.KeyCode;
 import net.runelite.api.Menu;
 import net.runelite.api.MenuAction;
 import net.runelite.api.MenuEntry;
+import net.runelite.api.Quest;
 import net.runelite.api.QuestState;
 import net.runelite.api.Skill;
 import net.runelite.api.coords.WorldPoint;
@@ -147,8 +151,13 @@ public class HarbourmasterPlugin extends Plugin {
     private final CourierProgressTracker progress = new CourierProgressTracker();
     private final OfferCycleTracker offerCycles = new OfferCycleTracker();
     private long offerAccountHash;
+    private final CompletionTracker completions = new CompletionTracker();
     private final TravelTracker travelTracker = new TravelTracker();
     private TravelContext travelContext;
+    private Port summonPort;
+    private boolean boardCheckPending;
+    private PlanningGoal goal = PlanningGoal.EXPERIENCE;
+    private long unfinishedTasks;
     private Port planStart;
 
     private volatile HarbourmasterSnapshot snapshot = HarbourmasterSnapshot.empty();
@@ -321,6 +330,8 @@ public class HarbourmasterPlugin extends Plugin {
 
     private void clearSession() {
         progress.clear();
+        completions.pause();
+        summonPort = null;
         guidanceActivity.clear();
         guidanceActive = false;
         ports.clear();
@@ -345,6 +356,7 @@ public class HarbourmasterPlugin extends Plugin {
         previousPlanInputs = null;
         previousCourierPlan = null;
         previousPlanRequest = null;
+        boardCheckPending = false;
     }
 
     private void refresh() {
@@ -368,8 +380,22 @@ public class HarbourmasterPlugin extends Plugin {
         ports.update(client, noticeboard.isOpen() ? noticeboard.getPort() : null);
         List<ActiveTask> held = activeTasks.read(
                 client::getVarbitValue, client::getVarpValue, catalog::byId, catalog::isIgnoredTask, ports.getStart());
-        TravelContext availableTravel =
-                config.useTeleports() ? travelTracker.read(client, held, config, ports.getDock()) : null;
+        int level = client.getRealSkillLevel(Skill.SAILING);
+        goal = config.huntSoup()
+                .goal(
+                        level,
+                        config.huntSoup() == SoupHuntMode.FASTEST
+                                && Quest.CHILDREN_OF_THE_SUN.getState(client) == QuestState.FINISHED);
+        // The summon reminder needs to know where the boat is even when the planner does not use teleports.
+        TravelContext boatTravel = config.useTeleports() || config.huntSoup() == SoupHuntMode.FASTEST
+                ? travelTracker.read(client, held, config, ports.getDock())
+                : null;
+        summonPort = boatTravel != null
+                        && TravelTracker.shouldSummon(
+                                goal, ports.getDock(), boatTravel, held.stream().anyMatch(task -> task.carried() > 0))
+                ? ports.getDock()
+                : null;
+        TravelContext availableTravel = config.useTeleports() ? boatTravel : null;
         boolean leavingDock = travelContext != null
                 && availableTravel != null
                 && travelContext.boat == availableTravel.boat
@@ -408,13 +434,23 @@ public class HarbourmasterPlugin extends Plugin {
                 || client.getLocalPlayer() != null
                         && !client.getLocalPlayer().getWorldView().isTopLevel();
         guidanceActive = guidanceActivity.update(
-                        !held.isEmpty() && atBoatOrDock,
+                        (!held.isEmpty() || snapshot.route.checksBoard()) && atBoatOrDock,
                         noticeboard.isOpen() || noticeboard.isDetailsOpen() || noticeboard.isOpeningDetails(),
                         config.guidanceTimeout(),
                         clock.instant())
                 && (travelContext != null || atBoatOrDock);
+        if (progress.setGoal(goal)) {
+            clearPlan();
+            previousInputs = null;
+        }
         int completedTasks = client.getVarbitValue(VarbitID.PORT_TASKS_COMPLETED_TODAY);
+        unfinishedTasks = held.stream().filter(task -> !task.isFinished()).count();
         progress.observe(ports.getBoatPosition() == null ? planStart : ports.getDock(), held, completedTasks);
+        if (config.huntSoup().isHunting()) {
+            rereadCompletedBoards(held, completedTasks);
+        } else {
+            completions.pause();
+        }
         offerCycles.observe(
                 completedTasks,
                 noticeboard.isOpen() ? ports.getStart() : null,
@@ -423,7 +459,6 @@ public class HarbourmasterPlugin extends Plugin {
         if (noticeboard.isDetailsOpen() || noticeboard.isOpeningDetails()) {
             return;
         }
-        int level = client.getRealSkillLevel(Skill.SAILING);
         int capacity = Math.min(5, 1 + client.getVarbitValue(VarbitID.PORT_TASK_EXTRA_SLOTS_UNLOCKED));
         int freeSlots = Math.max(0, capacity - activeTasks.occupiedSlots(client::getVarbitValue));
         Map<Port, List<CourierTask>> observedOffers = offerCycles.offers();
@@ -484,6 +519,20 @@ public class HarbourmasterPlugin extends Plugin {
                 courierPlan);
     }
 
+    private void rereadCompletedBoards(List<ActiveTask> held, int completedTasks) {
+        Port dock = ports.getBoatPosition() == null ? planStart : ports.getDock();
+        // These boards can list a completed task again before the reset, so read them again.
+        for (CourierTask task : completions.observe(dock, held, completedTasks)) {
+            if (PlanningGoal.SOUP_FASTEST.accepts(task) || PlanningGoal.SOUP_ARDOUGNE.accepts(task)) {
+                offerCycles.forget(task.board);
+            }
+        }
+    }
+
+    public Port getSummonPort() {
+        return summonPort;
+    }
+
     private CourierPlan updatePlan(
             List<ActiveTask> held,
             Map<Port, List<CourierTask>> observedOffers,
@@ -536,7 +585,9 @@ public class HarbourmasterPlugin extends Plugin {
                                 .orElse(true))) {
             return previousCourierPlan;
         }
-        CourierPlan plan = travelContext == null && previousCourierPlan.selectedOffers.isEmpty()
+        CourierPlan plan = travelContext == null
+                        && previousCourierPlan.selectedOffers.isEmpty()
+                        && !previousCourierPlan.route.checksBoard()
                 ? cyclePlanner.withRoute(
                         previousCourierPlan, routeTracker.update(planStart, ports.getBoatPosition(), held))
                 : cyclePlanner.relocate(previousCourierPlan, planStart, ports.getBoatPosition());
@@ -596,10 +647,19 @@ public class HarbourmasterPlugin extends Plugin {
             int freeSlots,
             int tasksUntilReset,
             CourierPlan routeToUpdate) {
-        Map<Port, List<CourierTask>> offers = config.rankOffers() && routeToUpdate == null
-                ? catalog.withGuaranteedOffers(
-                        observedOffers, level, quest -> quest.getState(client) == QuestState.FINISHED)
-                : Map.of();
+        boolean judgeBoard = routeToUpdate == null
+                && config.rankOffers()
+                && goal.board() != null
+                && !observedOffers.containsKey(goal.board());
+        List<CourierTask> huntedLap = judgeBoard ? catalog.huntedLap(goal, level, offerCycles::isIgnored) : List.of();
+        List<CourierTask> fillerLap = judgeBoard ? catalog.fillerLap(level, offerCycles::isIgnored) : List.of();
+        Map<Port, List<CourierTask>> offers = Map.of();
+        if (config.rankOffers() && routeToUpdate == null) {
+            offers = config.huntSoup().isHunting()
+                    ? catalog.withSoupOffers(observedOffers, level, offerCycles::isIgnored)
+                    : catalog.withGuaranteedOffers(
+                            observedOffers, level, quest -> quest.getState(client) == QuestState.FINISHED);
+        }
         CourierPlanRequest request = new CourierPlanRequest(
                 planStart,
                 ports.getBoatPosition(),
@@ -610,7 +670,10 @@ public class HarbourmasterPlugin extends Plugin {
                 tasksUntilReset,
                 routeToUpdate,
                 progress.timeModel(),
-                travelContext);
+                travelContext,
+                goal,
+                huntedLap,
+                fillerLap);
         if (planningTask != null) {
             planningTask.cancel(true);
         }
@@ -618,19 +681,32 @@ public class HarbourmasterPlugin extends Plugin {
         PortGraph routeSnapshot = portGraph.detachedSnapshot(request.boatPosition);
         planningTask = plannerExecutor.submit(() -> {
             try {
-                CourierCyclePlanner planner =
-                        new CourierCyclePlanner(new RouteOptimizer(routeSnapshot, request.travel), request.timeModel);
-                CourierPlan plan = request.routeToUpdate == null
-                        ? planner.plan(
-                                request.start,
-                                request.boatPosition,
-                                request.held,
-                                request.offers,
-                                request.sailingLevel,
-                                request.freeSlots,
-                                request.tasksUntilReset)
-                        : planner.relocate(request.routeToUpdate, request.start, request.boatPosition);
-                clientThread.invokeLater(() -> publishPlan(request, routeSnapshot, plan));
+                CourierCyclePlanner planner = new CourierCyclePlanner(
+                        new RouteOptimizer(routeSnapshot, request.travel), request.timeModel, request.goal);
+                // False without a hunted lap, so only for an unread hunted board and a new plan.
+                boolean goToBoard = planner.worthChecking(
+                        request.start,
+                        request.boatPosition,
+                        request.huntedLap,
+                        request.fillerLap,
+                        request.tasksUntilReset);
+                CourierPlan plan;
+                if (request.routeToUpdate != null) {
+                    plan = planner.relocate(request.routeToUpdate, request.start, request.boatPosition);
+                } else if (goToBoard && request.held.stream().allMatch(ActiveTask::isFinished)) {
+                    plan = planner.checkBoard(request.start, request.boatPosition);
+                } else {
+                    // Before going to the board, only the accepted tasks are finished.
+                    plan = planner.plan(
+                            request.start,
+                            request.boatPosition,
+                            request.held,
+                            goToBoard ? Map.of() : request.offers,
+                            request.sailingLevel,
+                            request.freeSlots,
+                            request.tasksUntilReset);
+                }
+                clientThread.invokeLater(() -> publishPlan(request, routeSnapshot, plan, goToBoard));
             } catch (CancellationException ignored) {
                 // A newer request or clearing the plan cancelled this calculation.
             } catch (RuntimeException exception) {
@@ -639,12 +715,13 @@ public class HarbourmasterPlugin extends Plugin {
         });
     }
 
-    private void publishPlan(CourierPlanRequest request, PortGraph routeSnapshot, CourierPlan plan) {
+    private void publishPlan(CourierPlanRequest request, PortGraph routeSnapshot, CourierPlan plan, boolean goToBoard) {
         if (!running || pendingPlanRequest != request) {
             return;
         }
         portGraph.mergeComputedRoutes(routeSnapshot);
         if (request.routeToUpdate == null) {
+            boardCheckPending = goToBoard;
             progress.plan(plan.route);
             if (request.travel == null && plan.selectedOffers.isEmpty()) {
                 routeTracker.update(request.start, request.boatPosition, request.held);
@@ -680,6 +757,9 @@ public class HarbourmasterPlugin extends Plugin {
         private final CourierPlan routeToUpdate;
         private final CourierTimeModel timeModel;
         private final TravelContext travel;
+        private final PlanningGoal goal;
+        private final List<CourierTask> huntedLap;
+        private final List<CourierTask> fillerLap;
 
         private CourierPlanRequest(
                 Port start,
@@ -691,7 +771,10 @@ public class HarbourmasterPlugin extends Plugin {
                 int tasksUntilReset,
                 CourierPlan routeToUpdate,
                 CourierTimeModel timeModel,
-                TravelContext travel) {
+                TravelContext travel,
+                PlanningGoal goal,
+                List<CourierTask> huntedLap,
+                List<CourierTask> fillerLap) {
             this.start = start;
             this.boatPosition = boatPosition;
             this.held = held;
@@ -702,6 +785,9 @@ public class HarbourmasterPlugin extends Plugin {
             this.routeToUpdate = routeToUpdate;
             this.timeModel = timeModel;
             this.travel = travel;
+            this.goal = goal;
+            this.huntedLap = huntedLap;
+            this.fillerLap = fillerLap;
         }
     }
 
@@ -729,7 +815,8 @@ public class HarbourmasterPlugin extends Plugin {
                 && state.freeSlots > 0
                 && state.dock.port != null
                 && state.dock.port.noticeboardObject >= 0
-                && !hasReadNoticeboard(state.dock.port);
+                && !hasReadNoticeboard(state.dock.port)
+                && !goal.skipsBoard(state.dock.port, boardCheckPending, unfinishedTasks, offerCycles.tasksUntilReset());
     }
 
     public boolean shouldUnloadCargo() {

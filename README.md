@@ -43,6 +43,16 @@ If recommendations are missing, check that:
 - You have a free task slot. Complete deliveries and claim any outstanding rewards to free occupied slots.
 - The route calculation has finished. Highlights are hidden while the planner is updating.
 
+## Soup pet hunting
+
+Choose a **Mode** in the settings. The Soup modes hunt the Sailing pet and are best saved for after 99 Sailing.
+
+- **Courier XP** (default): the most courier XP per hour.
+- **Soup: Maximum Efficiency**: Aldarin and Sunset Coast tasks, or Ardougne if you can't use Aldarin. Enable the teleports and boat summoning you have.
+- **Soup: Maximum Chill**: Port Sarim and Pandemonium tasks.
+
+Based on echolog's [Soup pet calculations](https://www.reddit.com/r/2007scape/comments/1phlm46/did_some_calculations_on_soup_pet_chance_based_on/).
+
 ## Settings
 
 Choose where to show your route: in the game world, on the minimap or on the world map. Enable **Show complete route** to see the rest of your planned journey. Highlight colours, dock guidance and cargo labels can also be adjusted in the plugin settings.
