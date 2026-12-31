@@ -15,6 +15,10 @@ public final class DockChecklist {
     }
 
     public static DockChecklist at(Port port, List<ActiveTask> tasks) {
+        return at(port, tasks, null);
+    }
+
+    public static DockChecklist at(Port port, List<ActiveTask> tasks, Port boatPort) {
         List<RouteEvent> actions = new ArrayList<>();
         if (port != null) {
             for (ActiveTask active : tasks) {
@@ -30,7 +34,7 @@ public final class DockChecklist {
                             port,
                             Math.min(active.carried(), active.deliveryRemaining())));
                 }
-                if (task.pickup == port && active.pickupRemaining() > 0) {
+                if (task.pickup == port && (boatPort == null || boatPort == port) && active.pickupRemaining() > 0) {
                     actions.add(new RouteEvent(
                             active.slot, task, RouteEvent.Action.PICKUP, port, active.pickupRemaining()));
                 }

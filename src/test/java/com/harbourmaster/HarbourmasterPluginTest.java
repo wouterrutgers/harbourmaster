@@ -429,6 +429,27 @@ public class HarbourmasterPluginTest {
     }
 
     @Test
+    public void pickupWaitsForTheBoatToBeSummoned() throws InterruptedException {
+        useTeleports = true;
+        dock();
+        varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_PORT, A.ordinal());
+        varbits.put(TaskVarbits.IDS[0], task.id);
+
+        plugin.onGameTick(new GameTick());
+        assertTrue(plugin.isCalculatingPlan());
+        assertEquals(DockGuidance.NONE, plugin.getDockGuidance());
+        publishPlan();
+        assertEquals(
+                TravelStep.Kind.SUMMON, plugin.getSnapshot().currentLeg.steps.get(0).kind);
+
+        varbits.put(VarbitID.SAILING_BOAT_1_PORT, B.ordinal());
+        plugin.onGameTick(new GameTick());
+        assertEquals(DockGuidance.PICKUP, plugin.getDockGuidance());
+    }
+
+    @Test
     public void charterArrivalShowsPickupWhileTheRouteIsStillBeingCalculated()
             throws ReflectiveOperationException, InterruptedException {
         field(plugin, "config").set(plugin, new HarbourmasterConfig() {

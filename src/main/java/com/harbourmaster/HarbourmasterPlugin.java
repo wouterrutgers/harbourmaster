@@ -478,7 +478,7 @@ public class HarbourmasterPlugin extends Plugin {
                 route,
                 noticeboard.isOpen(),
                 freeSlots,
-                DockChecklist.at(dock, held),
+                DockChecklist.at(dock, held, travelContext == null ? null : travelContext.boatPort),
                 destinations,
                 cargo.needsDeposit(client, destinations, dock),
                 courierPlan);
