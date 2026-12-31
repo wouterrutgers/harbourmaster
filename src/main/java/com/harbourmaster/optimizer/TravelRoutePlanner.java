@@ -13,8 +13,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import net.runelite.api.coords.WorldPoint;
 
@@ -87,7 +89,18 @@ final class TravelRoutePlanner {
         }
         List<Visit> ordered = new ArrayList<>();
         for (Visit visit = best; visit.previous != null; visit = visit.previous) {
-            ordered.add(visit);
+            // Build backwards so local offers precede pickups and their summons, but never a delivery.
+            int index = ordered.size();
+            if (visit.event.action == RouteEvent.Action.PICKUP && visit.previous.player == visit.player) {
+                while (index > 0) {
+                    Visit next = ordered.get(index - 1);
+                    if (next.event.action != RouteEvent.Action.ACCEPT || !next.leg.steps.isEmpty()) {
+                        break;
+                    }
+                    index--;
+                }
+            }
+            ordered.add(index, visit);
         }
         Collections.reverse(ordered);
         List<RouteLeg> legs = new ArrayList<>();
@@ -145,8 +158,10 @@ final class TravelRoutePlanner {
         boolean canLeave = !travel.carryingCargo && visit.boat != null;
         if (event.action == RouteEvent.Action.ACCEPT) {
             if (visit.player == event.port && visit.boat != null) {
-                result.add(new Journey(visit.boat, empty(visit.player)));
-            } else if (canLeave) {
+                // A later pickup or departure can summon the boat here after accepting.
+                return List.of(new Journey(visit.boat, empty(visit.player)));
+            }
+            if (canLeave) {
                 result.addAll(playerJourneys(visit.player, event.port, visit.boat));
             }
         }
@@ -161,23 +176,45 @@ final class TravelRoutePlanner {
         } else if (canLeave) {
             returns.addAll(playerJourneys(visit.player, visit.boat, visit.boat));
         }
-        RouteLeg sailing = (visit.boat == null
-                        ? graph.routeFromPosition(boatPosition, event.port)
-                        : graph.route(visit.boat, event.port))
-                .orElse(null);
-        if (sailing != null) {
-            for (Journey back : returns) {
-                result.add(new Journey(event.port, join(visit.player, event.port, back.leg, sailing)));
+        // All journeys bringing the boat to the event leave the same choices for the next action.
+        RouteLeg best = null;
+        for (Journey back : returns) {
+            RouteLeg sailing = (visit.boat == null
+                            ? graph.routeFromPosition(boatPosition, event.port)
+                            : graph.route(visit.boat, event.port))
+                    .orElse(null);
+            if (sailing != null) {
+                best = join(visit.player, event.port, back.leg, sailing);
             }
         }
-        if (!loaded && canLeave && visit.boat != event.port) {
-            for (Journey outward : playerJourneys(visit.player, event.port, visit.boat)) {
-                for (TravelMethod summon : travel.summons) {
-                    result.add(new Journey(
-                            event.port,
-                            join(visit.player, event.port, outward.leg, summon.leg(event.port, event.port))));
+        if (!loaded && canLeave && visit.player != null && !travel.summons.isEmpty()) {
+            Set<Port> meetingPorts = new LinkedHashSet<>(List.of(event.port, visit.player));
+            for (TravelMethod method : travel.methods) {
+                if (method.destination != null) {
+                    meetingPorts.add(method.destination);
                 }
             }
+            meetingPorts.remove(visit.boat);
+            for (Port meeting : meetingPorts) {
+                for (Journey outward : playerJourneys(visit.player, meeting, visit.boat)) {
+                    RouteLeg onward = meeting == event.port
+                            ? empty(meeting)
+                            : graph.route(meeting, event.port).orElse(null);
+                    if (onward == null) {
+                        continue;
+                    }
+                    for (TravelMethod summon : travel.summons) {
+                        RouteLeg summoned = join(visit.player, meeting, outward.leg, summon.leg(meeting, meeting));
+                        RouteLeg leg = join(visit.player, event.port, summoned, onward);
+                        if (best == null || leg.travelTicks() < best.travelTicks()) {
+                            best = leg;
+                        }
+                    }
+                }
+            }
+        }
+        if (best != null) {
+            result.add(new Journey(event.port, best));
         }
         return result;
     }

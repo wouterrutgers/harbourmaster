@@ -84,6 +84,55 @@ public class TravelPlanningTest {
     }
 
     @Test
+    public void summonsBoatToThePlayerToSailToAPortOnlyReachableByBoat() {
+        TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
+        List<ActiveTask> held = List.of(accepted(courier(1, C, B, 1000)));
+
+        // The boat is at A. The player is at B and can reach neither A nor C without it.
+        RoutePlan plan = new RouteOptimizer(graph(), context(false, List.of(), List.of(summon)))
+                .optimizeWithOffers(B, null, held, List.of(), 1, 8);
+
+        assertTrue(plan.available);
+        assertEquals(
+                List.of(TravelStep.Kind.SUMMON, TravelStep.Kind.SAIL),
+                plan.legs.get(0).steps.stream().map(step -> step.kind).collect(Collectors.toList()));
+        assertEquals(C, plan.stops.get(0).port);
+    }
+
+    @Test
+    public void summonsAtAnIntermediatePortWhenFasterThanSailingDirectly() {
+        TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
+        TravelContext travel = context(false, List.of(teleport(C, 0)), List.of(summon));
+        RoutePlan plan = new RouteOptimizer(line(), travel).optimize(A, List.of(accepted(courier(1, D, B, 1000))));
+
+        List<TravelStep> steps = plan.legs.get(0).steps;
+        assertEquals(
+                List.of(TravelStep.Kind.TELEPORT, TravelStep.Kind.SUMMON, TravelStep.Kind.SAIL),
+                steps.stream().map(step -> step.kind).collect(Collectors.toList()));
+        assertEquals(C, steps.get(1).destination);
+        assertEquals(D, plan.stops.get(0).port);
+    }
+
+    @Test
+    public void offersOnOneBoardAreAcceptedTogetherBeforeSummoning() {
+        PortGraph graph = new PortGraph((from, to, size) -> Optional.empty());
+        graph.setBoatSize(BoatSize.SKIFF);
+        SailingRouteCache.load(BoatSize.SKIFF, RuneLiteAPI.GSON).applyTo(graph);
+        TravelMethod summon = new TravelMethod(null, Port.ALDARIN, 1, TravelStep.Kind.SUMMON, "Summon", 5, null);
+        TravelContext travel =
+                new TravelContext(1, Port.SUNSET_COAST, BoatSize.SKIFF, false, false, List.of(), List.of(summon));
+        List<CourierTask> offers = List.of(
+                new CourierTask(1, 1, "Beer", 1, Port.ALDARIN, 101, "Beer", 2, 1000, Port.ALDARIN, Port.SUNSET_COAST),
+                new CourierTask(2, 2, "Wine", 1, Port.ALDARIN, 102, "Wine", 4, 1000, Port.ALDARIN, Port.SUNSET_COAST));
+
+        RoutePlan plan = new RouteOptimizer(graph.detachedSnapshot(null), travel)
+                .optimizeWithOffers(Port.ALDARIN, null, List.of(), offers, 5, 8);
+
+        assertEquals(2, plan.nextActions().size());
+        assertTrue(plan.nextActions().stream().allMatch(event -> event.action == RouteEvent.Action.ACCEPT));
+    }
+
+    @Test
     public void summonOnlyRepositionsBoatWithoutTaskCargo() {
         List<TravelMethod> methods = List.of(teleport(D, 0));
         TravelMethod summon = new TravelMethod(null, A, 1, TravelStep.Kind.SUMMON, "Summon", 1, null);
