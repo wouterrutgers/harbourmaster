@@ -4,7 +4,6 @@ import com.harbourmaster.HarbourmasterConfig;
 import com.harbourmaster.HarbourmasterPlugin;
 import com.harbourmaster.model.DockGuidance;
 import com.harbourmaster.model.HarbourmasterSnapshot;
-import com.harbourmaster.model.Port;
 import com.harbourmaster.model.RouteEvent;
 import com.harbourmaster.model.RouteLeg;
 import com.harbourmaster.model.TravelStep;
@@ -38,10 +37,10 @@ public final class RouteStatusOverlay extends OverlayPanel {
         }
         panelComponent.getChildren().clear();
         DockGuidance guidance = plugin.getDockGuidance();
-        Port summonPort = plugin.getSummonPort();
-        if (summonPort != null && config.showRouteOverlay() && guidance == DockGuidance.NONE) {
-            title(summonPort.name + " dock", config.activeRouteColor());
-            line("Summon your boat here", config.bestOfferColor());
+        TravelStep reminder = plugin.getBoatReminder();
+        if (reminder != null && config.showRouteOverlay() && guidance == DockGuidance.NONE) {
+            title(reminder.destination.name + " dock", config.activeRouteColor());
+            line(reminder.instruction, config.bestOfferColor());
             line("Check your cargo hold first", Color.LIGHT_GRAY);
             return super.render(graphics);
         }
@@ -53,11 +52,13 @@ public final class RouteStatusOverlay extends OverlayPanel {
             int next = state.currentLeg.nextStepIndex();
             TravelStep step = state.currentLeg.steps.get(next);
             title("Travel to " + state.nextPort().name, config.activeRouteColor());
-            if (state.dock.port == null
-                    && (step.kind == TravelStep.Kind.SUMMON || step.kind == TravelStep.Kind.CHARTER)) {
+            if (state.dock.port == null && (step.kind.movesBoatToDock() || step.kind == TravelStep.Kind.CHARTER)) {
                 line("Go to " + state.currentLeg.from.name + " dock", Color.WHITE);
             }
             line(step.instruction, Color.WHITE);
+            if (step.kind == TravelStep.Kind.RECOVER) {
+                line("Check your cargo hold first", Color.LIGHT_GRAY);
+            }
             if (state.currentLeg.steps.size() > next + 1) {
                 line(state.currentLeg.steps.get(next + 1).instruction, Color.WHITE);
             }

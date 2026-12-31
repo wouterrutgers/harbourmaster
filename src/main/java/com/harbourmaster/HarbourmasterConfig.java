@@ -294,11 +294,22 @@ public interface HarbourmasterConfig extends Config {
     }
 
     @ConfigItem(
+            keyName = "shipwrightRecovery",
+            name = "Shipwright recovery",
+            description =
+                    "Pay a shipwright to recover your boat. Fees vary by boat and can be high. The planner only considers time. Check your cargo hold before recovery.",
+            section = travel,
+            position = 11)
+    default boolean shipwrightRecovery() {
+        return false;
+    }
+
+    @ConfigItem(
             keyName = "charterShips",
             name = "Charter ships",
             description = "Assume all charter routes are unlocked and you have enough coins for each journey.",
             section = travel,
-            position = 11)
+            position = 12)
     default boolean charterShips() {
         return false;
     }
@@ -309,7 +320,7 @@ public interface HarbourmasterConfig extends Config {
             description =
                     "Highlight Trader Crewmembers and the charter destination on the map and list when the current route recommends chartering.",
             section = travel,
-            position = 12)
+            position = 13)
     default boolean highlightCharterCrew() {
         return true;
     }
@@ -320,7 +331,7 @@ public interface HarbourmasterConfig extends Config {
             description =
                     "Prioritise a matching \"Charter-to <port>\" option, or \"Charter\", as left-click on Trader Crewmembers when the route recommends chartering.",
             section = travel,
-            position = 13)
+            position = 14)
     default boolean swapCharterMenu() {
         return false;
     }

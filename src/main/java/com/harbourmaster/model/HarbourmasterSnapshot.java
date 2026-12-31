@@ -55,7 +55,7 @@ public final class HarbourmasterSnapshot {
                                         && approach.steps.stream()
                                                 .anyMatch(step -> step.kind == TravelStep.Kind.SAIL
                                                         || step.kind == TravelStep.Kind.PORTAL
-                                                        || step.kind == TravelStep.Kind.SUMMON))
+                                                        || step.kind.movesBoatToDock()))
                 ? approach
                 : null;
         this.dock = currentLeg == null ? dock.follow(route) : dock.withoutActions();

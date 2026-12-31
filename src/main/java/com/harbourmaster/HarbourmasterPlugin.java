@@ -154,7 +154,7 @@ public class HarbourmasterPlugin extends Plugin {
     private final CompletionTracker completions = new CompletionTracker();
     private final TravelTracker travelTracker = new TravelTracker();
     private TravelContext travelContext;
-    private Port summonPort;
+    private TravelStep boatReminder;
     private boolean boardCheckPending;
     private PlanningGoal goal = PlanningGoal.EXPERIENCE;
     private long unfinishedTasks;
@@ -331,7 +331,7 @@ public class HarbourmasterPlugin extends Plugin {
     private void clearSession() {
         progress.clear();
         completions.pause();
-        summonPort = null;
+        boatReminder = null;
         guidanceActivity.clear();
         guidanceActive = false;
         ports.clear();
@@ -386,14 +386,13 @@ public class HarbourmasterPlugin extends Plugin {
                         level,
                         config.huntSoup() == SoupHuntMode.FASTEST
                                 && Quest.CHILDREN_OF_THE_SUN.getState(client) == QuestState.FINISHED);
-        // The summon reminder needs to know where the boat is even when the planner does not use teleports.
+        // The boat reminder needs to know where the boat is even when the planner does not use teleports.
         TravelContext boatTravel = config.useTeleports() || config.huntSoup() == SoupHuntMode.FASTEST
                 ? travelTracker.read(client, held, config, ports.getDock())
                 : null;
-        summonPort = boatTravel != null
-                        && TravelTracker.shouldSummon(
-                                goal, ports.getDock(), boatTravel, held.stream().anyMatch(task -> task.carried() > 0))
-                ? ports.getDock()
+        boatReminder = boatTravel != null
+                ? TravelTracker.boatReminder(
+                        goal, ports.getDock(), boatTravel, held.stream().anyMatch(task -> task.carried() > 0))
                 : null;
         TravelContext availableTravel = config.useTeleports() ? boatTravel : null;
         boolean leavingDock = travelContext != null
@@ -529,9 +528,9 @@ public class HarbourmasterPlugin extends Plugin {
         }
     }
 
-    public Port getSummonPort() {
+    public TravelStep getBoatReminder() {
         HarbourmasterSnapshot state = snapshot;
-        return isGuidanceActive() && (state.currentLeg == null || state.currentLeg.sailingOnly()) ? summonPort : null;
+        return isGuidanceActive() && (state.currentLeg == null || state.currentLeg.sailingOnly()) ? boatReminder : null;
     }
 
     private CourierPlan updatePlan(
@@ -840,7 +839,7 @@ public class HarbourmasterPlugin extends Plugin {
                 shouldCheckNoticeboard(),
                 shouldUnloadCargo(),
                 aboard && ports.isAtSea());
-        if ((guidance == DockGuidance.PICKUP || guidance == DockGuidance.BOARD_TO_SAIL) && getSummonPort() != null) {
+        if ((guidance == DockGuidance.PICKUP || guidance == DockGuidance.BOARD_TO_SAIL) && getBoatReminder() != null) {
             return DockGuidance.NONE;
         }
         return guidance;

@@ -9,8 +9,13 @@ public final class TravelStep {
         TELEPORT,
         CHARTER,
         SUMMON,
+        RECOVER,
         PORTAL,
-        WALK
+        WALK;
+
+        public boolean movesBoatToDock() {
+            return this == SUMMON || this == RECOVER;
+        }
     }
 
     public final Kind kind;

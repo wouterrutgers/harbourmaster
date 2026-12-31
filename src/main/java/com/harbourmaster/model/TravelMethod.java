@@ -52,10 +52,13 @@ public final class TravelMethod {
         this.arrival = arrival;
     }
 
+    public TravelStep step(Port to) {
+        return new TravelStep(kind, instruction, ticks, List.of(arrival == null ? to.navigationLocation : arrival), to);
+    }
+
     public RouteLeg leg(Port from, Port to) {
-        TravelStep transport = new TravelStep(
-                kind, instruction, ticks, List.of(arrival == null ? to.navigationLocation : arrival), to);
-        if (arrival == null || kind == TravelStep.Kind.SUMMON) {
+        TravelStep transport = step(to);
+        if (arrival == null || kind.movesBoatToDock()) {
             return new RouteLeg(from, to, 0, List.of(), List.of(transport));
         }
         // Dock walks are estimates, not collision checked walking paths.

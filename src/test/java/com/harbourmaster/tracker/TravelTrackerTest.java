@@ -25,7 +25,23 @@ import org.junit.Test;
 public class TravelTrackerTest {
     private final TravelTracker tracker = new TravelTracker();
     private boolean teleportsEnabled;
+    private boolean recoveryEnabled;
     private final HarbourmasterConfig config = new HarbourmasterConfig() {
+        @Override
+        public boolean shipwrightRecovery() {
+            return recoveryEnabled;
+        }
+
+        @Override
+        public boolean sailorsAmuletPandemonium() {
+            return recoveryEnabled;
+        }
+
+        @Override
+        public boolean moonclanTeleport() {
+            return recoveryEnabled;
+        }
+
         @Override
         public boolean aldarinTeleport() {
             return teleportsEnabled;
@@ -91,7 +107,7 @@ public class TravelTrackerTest {
                 arguments[0].equals(DBTableID.SailingBoatFacilityStats.Row.SAILING_BOAT_RUNE_KEEL_2X5_STATS) ? 800 : 100
             };
         });
-        TravelContext courier = new TravelContext(1, A, BoatSize.SLOOP, false, false, List.of(), List.of());
+        TravelContext courier = new TravelContext(1, A, BoatSize.SLOOP, false, false, List.of(), null);
 
         assertEquals(8, tracker.damageReduction(boats, courier, courier.boatSize));
         assertEquals(1, tracker.damageReduction(boats, null, BoatSize.SLOOP));
@@ -174,6 +190,29 @@ public class TravelTrackerTest {
         assertEquals(TravelStep.Kind.SUMMON, route.legs.get(0).steps.get(1).kind);
     }
 
+    @Test
+    public void recoveryRequiresAShipwrightAndNoCourierCargo() {
+        varbits.put(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_OWNED, 1);
+        varbits.put(VarbitID.SAILING_BOAT_1_PORT, Port.ALDARIN.ordinal());
+        recoveryEnabled = true;
+        CourierTask task = courier(1, Port.PANDEMONIUM, A, 1000);
+
+        RouteLeg arrival = plan(Port.ALDARIN, List.of(accepted(task))).legs.get(0);
+        assertEquals(TravelStep.Kind.TELEPORT, arrival.steps.get(0).kind);
+        TravelStep recovery = arrival.steps.get(arrival.steps.size() - 1);
+        assertEquals(TravelStep.Kind.RECOVER, recovery.kind);
+        assertEquals(Port.PANDEMONIUM, recovery.destination);
+
+        RoutePlan partial = plan(Port.ALDARIN, List.of(new ActiveTask(1, task.id, task, 1, 0)));
+        assertTrue(partial.available);
+        assertTrue(partial.legs.get(0).sailingOnly());
+
+        RoutePlan noShipwright = plan(Port.ALDARIN, List.of(accepted(courier(2, Port.LUNAR_ISLE, A, 1000))));
+        assertTrue(noShipwright.available);
+        assertTrue(noShipwright.legs.get(0).sailingOnly());
+    }
+
     private RoutePlan plan(Port start, List<ActiveTask> tasks) {
         PortGraph graph = new PortGraph(
                         (from, to, size) -> Optional.of(new RouteLeg(null, null, 1000, List.of(from, to))))
@@ -194,7 +233,7 @@ public class TravelTrackerTest {
         assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, travel(null, false), false));
         assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, travel(Port.PORT_SARIM, true), false));
         assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, away, true));
-        TravelContext cannotSummon = new TravelContext(1, Port.PORT_SARIM, null, false, false, List.of(), List.of());
+        TravelContext cannotSummon = new TravelContext(1, Port.PORT_SARIM, null, false, false, List.of(), null);
         assertFalse(remind(PlanningGoal.SOUP_FASTEST, Port.ALDARIN, cannotSummon, false));
     }
 
@@ -206,11 +245,11 @@ public class TravelTrackerTest {
     }
 
     private static boolean remind(PlanningGoal mode, Port dock, TravelContext travel, boolean loaded) {
-        return TravelTracker.shouldSummon(mode, dock, travel, loaded);
+        return TravelTracker.boatReminder(mode, dock, travel, loaded) != null;
     }
 
     private static TravelContext travel(Port boatPort, boolean aboard) {
         TravelMethod summon = new TravelMethod(null, boatPort, 1, TravelStep.Kind.SUMMON, "Summon", 5, null);
-        return new TravelContext(1, boatPort, null, aboard, false, List.of(), List.of(summon));
+        return new TravelContext(1, boatPort, null, aboard, false, List.of(), summon);
     }
 }

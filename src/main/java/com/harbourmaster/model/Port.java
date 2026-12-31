@@ -1,5 +1,7 @@
 package com.harbourmaster.model;
 
+import java.util.EnumSet;
+import java.util.Set;
 import net.runelite.api.coords.WorldPoint;
 import net.runelite.api.gameval.DBTableID;
 import net.runelite.api.gameval.ObjectID;
@@ -215,6 +217,29 @@ public enum Port {
             -1,
             ObjectID.DOCK_LOADING_BAY_LEDGER_TABLE_NEITIZNOT,
             new WorldPoint(2302, 3782, 0));
+
+    // The Pandemonium has Junior Jim in addition to the ports with SAILING_SHIPWRIGHT NPCs.
+    private static final Set<Port> SHIPWRIGHTS = EnumSet.of(
+            MUSA_POINT,
+            PORT_SARIM,
+            PANDEMONIUM,
+            RED_ROCK,
+            BRIMHAVEN,
+            CATHERBY,
+            PORT_KHAZARD,
+            CORSAIR_COVE,
+            DEEPFIN_POINT,
+            ALDARIN,
+            PORT_ROBERTS,
+            LANDS_END,
+            CIVITAS_ILLA_FORTIS,
+            PORT_PISCARILIUS,
+            PRIFDDINAS,
+            RELLEKKA);
+
+    public boolean hasShipwright() {
+        return SHIPWRIGHTS.contains(this);
+    }
 
     public final int databaseRow;
     public final String name;

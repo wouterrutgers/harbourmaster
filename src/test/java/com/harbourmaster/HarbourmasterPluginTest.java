@@ -475,7 +475,7 @@ public class HarbourmasterPluginTest {
         tickAt(1);
         assertTrue(plugin.getSnapshot().route.checksBoard());
         assertFalse(plugin.isGuidanceActive());
-        assertNull(plugin.getSummonPort());
+        assertNull(plugin.getBoatReminder());
 
         boardOpen = true;
         boardEntries = new Widget[] {entry(hunt)};
@@ -487,12 +487,13 @@ public class HarbourmasterPluginTest {
         varbits.put(TaskVarbits.IDS[0], hunt.id);
         tickAt(3);
         publishPlan();
-        assertEquals(Port.ALDARIN, plugin.getSummonPort());
+        assertEquals(Port.ALDARIN, plugin.getBoatReminder().destination);
+        assertEquals(TravelStep.Kind.SUMMON, plugin.getBoatReminder().kind);
         assertEquals(DockGuidance.NONE, plugin.getDockGuidance());
 
         varbits.put(VarbitID.SAILING_BOAT_1_PORT, Port.ALDARIN.ordinal());
         tickAt(4);
-        assertNull(plugin.getSummonPort());
+        assertNull(plugin.getBoatReminder());
         assertEquals(DockGuidance.PICKUP, plugin.getDockGuidance());
     }
 

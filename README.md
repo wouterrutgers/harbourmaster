@@ -61,13 +61,15 @@ Under **Route**, set **Guidance timeout** to choose how long guidance stays visi
 
 Enable **Avoid dangerous routes** in **Route** to sail around known aggressive sharks and krakens. Harbourmaster reads your courier boat's fitted keel armour automatically and allows crossings past creatures that cannot damage it.
 
-In **Teleports and charter ships**, enable **Use teleports and charter ships** and select the methods you can use. Each method is disabled by default. Choices include Sailors' amulet destinations, Aldarin and Prifddinas house portals, teleport crystals, Lunar Isle teleports, boat teleports and summons, and charter ships. Spells, tablets and capes that reach the same place share one checkbox.
+In **Teleports and charter ships**, enable **Use teleports and charter ships** and select the methods you can use. Each method is disabled by default. Choices include Sailors' amulet destinations, Aldarin and Prifddinas house portals, teleport crystals, Lunar Isle teleports, boat teleports and summons, charter ships, and shipwright recovery. Spells, tablets and capes that reach the same place share one checkbox.
 
 Enabled methods are assumed available whenever the route needs them. The plugin does not check your gear, spellbook, levels, unlocks, charges, runes or coins. Make sure you have the required setup and supplies. Enabling charter ships assumes access to every charter destination. When a route recommends chartering, **Highlight charter crew and map** outlines nearby Trader Crewmembers and the target port on the charter map and destination list. **Swap charter menu option** (disabled by default) promotes a matching `Charter-to <port>` entry (or `Charter`) to left-click on Trader Crewmembers while skipping Shift-click and deprioritised entries.
 
 Harbourmaster detects the teleport focus fitted to each boat automatically. A teleport focus allows summoning; a greater focus also allows teleporting to that boat. Enable the corresponding spell or tablet option in **Teleports and charter ships** as well.
 
-You can leave a loaded boat docked while collecting known offers at other ports, then return to it. The planner avoids teleports while you or your crew carry crates and avoids summoning the boat while task cargo is in transit. Harbourmaster does not check the contents of your cargo hold. Check what you could lose before confirming a summon.
+Enable **Shipwright recovery** to pay a shipwright to bring your boat to their port without a teleport focus. [Recovery fees](https://oldschool.runescape.wiki/w/Boat) vary by boat and can be high. The planner compares travel time only and prefers Summon Boat when available.
+
+You can leave a loaded boat docked while collecting known offers at other ports, then return to it. The planner avoids teleports while you or your crew carry crates and avoids summoning or recovering the boat while task cargo is in transit. Harbourmaster does not check the contents of your cargo hold. Check what you could lose before confirming a summon or recovery.
 
 ## Screenshots
 

@@ -91,7 +91,7 @@ final class TravelRoutePlanner {
         }
         List<Visit> ordered = new ArrayList<>();
         for (Visit visit = best; visit.previous != null; visit = visit.previous) {
-            // Build backwards so local offers precede pickups and their summons, but never a delivery.
+            // Build backwards so local offers precede pickups and their boat moves, but never a delivery.
             int index = ordered.size();
             if (visit.event.action == RouteEvent.Action.PICKUP && visit.previous.player == visit.player) {
                 while (index > 0) {
@@ -164,12 +164,12 @@ final class TravelRoutePlanner {
         boolean canLeave = !travel.carryingCargo && visit.boat != null;
         if (event.visitsBoard()) {
             if (visit.player == event.port && visit.boat != null) {
-                // A later pickup or departure can summon the boat here after accepting.
+                // A later pickup or departure can bring the boat here after accepting.
                 return List.of(new Journey(visit.boat, empty(visit.player)));
             }
             if (canLeave
-                    // Without a summon the boat must come along for a board check.
-                    && (event.action == RouteEvent.Action.ACCEPT || !travel.summons.isEmpty())) {
+                    // Only leave the boat behind for a board check if it can be brought there later.
+                    && (event.action == RouteEvent.Action.ACCEPT || travel.canMoveBoatTo(event.port))) {
                 playerRoute(visit.player, event.port, visit.boat)
                         .ifPresent(leg -> result.add(new Journey(visit.boat, leg)));
             }
@@ -196,8 +196,11 @@ final class TravelRoutePlanner {
                 best = join(visit.player, event.port, back, sailing);
             }
         }
-        if (!loaded && canLeave && visit.player != null && !travel.summons.isEmpty()) {
+        if (!loaded && canLeave && visit.player != null && travel.boatMove != null) {
             for (Port meeting : meetingPorts(visit, event.port)) {
+                if (!travel.canMoveBoatTo(meeting)) {
+                    continue;
+                }
                 RouteLeg outward =
                         playerRoute(visit.player, meeting, visit.boat).orElse(null);
                 if (outward == null) {
@@ -209,12 +212,10 @@ final class TravelRoutePlanner {
                 if (needsSailing && onward == null) {
                     continue;
                 }
-                for (TravelMethod summon : travel.summons) {
-                    RouteLeg summoned = join(visit.player, meeting, outward, summon.leg(meeting, meeting));
-                    RouteLeg leg = needsSailing ? join(visit.player, event.port, summoned, onward) : summoned;
-                    if (best == null || leg.travelTicks() < best.travelTicks()) {
-                        best = leg;
-                    }
+                RouteLeg moved = join(visit.player, meeting, outward, travel.boatMove.leg(meeting, meeting));
+                RouteLeg leg = needsSailing ? join(visit.player, event.port, moved, onward) : moved;
+                if (best == null || leg.travelTicks() < best.travelTicks()) {
+                    best = leg;
                 }
             }
         }

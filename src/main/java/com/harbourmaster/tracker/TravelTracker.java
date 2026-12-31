@@ -87,14 +87,16 @@ public final class TravelTracker {
         return travel == null ? client.getVarbitValue(VarbitID.SAILING_LAST_PERSONAL_BOAT_BOARDED) : travel.boat;
     }
 
-    public static boolean shouldSummon(PlanningGoal goal, Port dock, TravelContext travel, boolean loaded) {
+    public static TravelStep boatReminder(PlanningGoal goal, Port dock, TravelContext travel, boolean loaded) {
         return goal.hunts(dock)
-                && !travel.aboard
-                && travel.boatPort != null
-                && !travel.summons.isEmpty()
-                && travel.boatPort != dock
-                // Summoning destroys task cargo in the hold.
-                && !loaded;
+                        && !travel.aboard
+                        && travel.boatPort != null
+                        && travel.canMoveBoatTo(dock)
+                        && !travel.carryingCargo
+                        && travel.boatPort != dock
+                        && !loaded
+                ? travel.boatMove.step(dock)
+                : null;
     }
 
     public double speed(Client client, TravelContext travel) {
@@ -143,7 +145,7 @@ public final class TravelTracker {
                 && !client.getLocalPlayer().getWorldView().isTopLevel();
         Port courierPort = null;
         List<TravelMethod> methods = new ArrayList<>();
-        List<TravelMethod> summons = new ArrayList<>();
+        TravelMethod boatMove = null;
         if (config.sailorsAmuletPandemonium()) {
             methods.add(teleport(Port.PANDEMONIUM, "Sailors' amulet to Pandemonium", 3058, 2975));
         }
@@ -189,8 +191,21 @@ public final class TravelTracker {
                 methods.add(new TravelMethod(
                         null, port, boat, TravelStep.Kind.TELEPORT, "Teleport to boat " + boat, 5, null));
             }
-            if (config.summonBoat() && focus > 0 && boat == courierBoat && port != null) {
-                summons.add(new TravelMethod(null, port, boat, TravelStep.Kind.SUMMON, "Summon boat " + boat, 5, null));
+            if (boat == courierBoat && port != null) {
+                if (config.summonBoat() && focus > 0) {
+                    boatMove =
+                            new TravelMethod(null, port, boat, TravelStep.Kind.SUMMON, "Summon boat " + boat, 5, null);
+                } else if (config.shipwrightRecovery()) {
+                    // Estimate the walk to the shipwright and the recovery dialogue.
+                    boatMove = new TravelMethod(
+                            null,
+                            port,
+                            boat,
+                            TravelStep.Kind.RECOVER,
+                            "Recover boat " + boat + " at the shipwright",
+                            15,
+                            null);
+                }
             }
         }
         if (config.charterShips()) {
@@ -230,7 +245,7 @@ public final class TravelTracker {
                 aboard && lastBoat == courierBoat,
                 carrying,
                 methods,
-                summons);
+                boatMove);
     }
 
     public Port playerPort(Client client, PortTracker ports, TravelContext travel) {

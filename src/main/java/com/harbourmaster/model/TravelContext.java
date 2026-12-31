@@ -11,7 +11,7 @@ public final class TravelContext {
     public final boolean aboard;
     public final boolean carryingCargo;
     public final List<TravelMethod> methods;
-    public final List<TravelMethod> summons;
+    public final TravelMethod boatMove;
 
     public TravelContext(
             int boat,
@@ -20,14 +20,18 @@ public final class TravelContext {
             boolean aboard,
             boolean carryingCargo,
             List<TravelMethod> methods,
-            List<TravelMethod> summons) {
+            TravelMethod boatMove) {
         this.boat = boat;
         this.boatPort = boatPort;
         this.boatSize = boatSize;
         this.aboard = aboard;
         this.carryingCargo = carryingCargo;
         this.methods = List.copyOf(methods);
-        this.summons = List.copyOf(summons);
+        this.boatMove = boatMove;
+    }
+
+    public boolean canMoveBoatTo(Port port) {
+        return boatMove != null && (boatMove.kind == TravelStep.Kind.SUMMON || port.hasShipwright());
     }
 
     @Override
@@ -42,11 +46,11 @@ public final class TravelContext {
                 && aboard == context.aboard
                 && carryingCargo == context.carryingCargo
                 && methods.equals(context.methods)
-                && summons.equals(context.summons);
+                && Objects.equals(boatMove, context.boatMove);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(boat, boatPort, boatSize, aboard, carryingCargo, methods, summons);
+        return Objects.hash(boat, boatPort, boatSize, aboard, carryingCargo, methods, boatMove);
     }
 }
